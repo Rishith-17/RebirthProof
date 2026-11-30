@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Backend regression tests on save",
+      "trigger": "PostFileSave",
+      "description": "Runs the pytest/Hypothesis regression suite (including Digital Twin acceptance) when backend, sample or worker files are saved.",
+      "matcher": "(backend[\\\\/].*\\.py|samples[\\\\/].*|worker[\\\\/].*)$",
+      "action": {
+        "type": "command",
+        "command": "python -m pytest backend/tests -q -x",
+        "timeout": 300
+      }
+    }
+  ]
+}

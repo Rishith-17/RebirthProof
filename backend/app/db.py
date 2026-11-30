@@ -1,0 +1,93 @@
+"""SQLite persistence (stdlib sqlite3, parameterised queries only)."""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import time
+from contextlib import contextmanager
+
+from . import config
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at REAL NOT NULL, trusted INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL REFERENCES projects(id),
+  path TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, language TEXT NOT NULL,
+  UNIQUE(project_id, path));
+CREATE TABLE IF NOT EXISTS artifacts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL REFERENCES projects(id),
+  file_id INTEGER, kind TEXT NOT NULL, name TEXT NOT NULL, sha256 TEXT NOT NULL,
+  content TEXT NOT NULL, meta TEXT NOT NULL DEFAULT '{}', created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS rules (
+  project_id TEXT NOT NULL, file_id INTEGER NOT NULL, rule_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
+  data TEXT NOT NULL, review_status TEXT NOT NULL DEFAULT 'unreviewed', review_note TEXT NOT NULL DEFAULT '',
+  updated_at REAL NOT NULL, PRIMARY KEY(project_id, file_id, rule_id));
+CREATE TABLE IF NOT EXISTS runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL REFERENCES projects(id),
+  kind TEXT NOT NULL, cobol_file_id INTEGER NOT NULL, candidate TEXT NOT NULL, seed INTEGER,
+  summary TEXT NOT NULL, result TEXT NOT NULL, created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS ai_cache (
+  key TEXT PRIMARY KEY, source_sha TEXT NOT NULL, model TEXT NOT NULL, prompt_version TEXT NOT NULL,
+  response TEXT NOT NULL, created_at REAL NOT NULL);
+"""
+
+_lock = threading.Lock()
+
+
+def connect() -> sqlite3.Connection:
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(config.DATA_DIR / "rebirthproof.db", check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.executescript(SCHEMA)
+    return conn
+
+
+_conn: sqlite3.Connection | None = None
+
+
+def conn() -> sqlite3.Connection:
+    global _conn
+    if _conn is None:
+        _conn = connect()
+    return _conn
+
+
+def reset():
+    """Used by tests after changing DATA_DIR."""
+    global _conn
+    if _conn is not None:
+        _conn.close()
+    _conn = None
+
+
+@contextmanager
+def tx():
+    with _lock:
+        c = conn()
+        try:
+            yield c
+            c.commit()
+        except Exception:
+            c.rollback()
+            raise
+
+
+def q(sql: str, args: tuple = ()) -> list[dict]:
+    with _lock:
+        return [dict(r) for r in conn().execute(sql, args).fetchall()]
+
+
+def q1(sql: str, args: tuple = ()) -> dict | None:
+    rows = q(sql, args)
+    return rows[0] if rows else None
+
+
+def now() -> float:
+    return time.time()
+
+
+def dumps(o) -> str:
+    return json.dumps(o, separators=(",", ":"), default=str)

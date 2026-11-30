@@ -1,0 +1,30 @@
+"""Runtime configuration (env-overridable). No secrets are stored here."""
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(os.environ.get("RP_DATA_DIR", ROOT / "data")).resolve()
+SAMPLES_DIR = ROOT / "samples"
+FRONTEND_DIST = ROOT / "frontend" / "dist"
+
+MAX_UPLOAD_BYTES = int(os.environ.get("RP_MAX_UPLOAD_BYTES", 2 * 1024 * 1024))  # raw request file
+MAX_FILE_BYTES = int(os.environ.get("RP_MAX_FILE_BYTES", 1024 * 1024))  # each extracted file
+MAX_ZIP_TOTAL_BYTES = int(os.environ.get("RP_MAX_ZIP_TOTAL_BYTES", 20 * 1024 * 1024))
+MAX_ZIP_ENTRIES = int(os.environ.get("RP_MAX_ZIP_ENTRIES", 500))
+MAX_COMPRESSION_RATIO = 100
+ALLOWED_EXTENSIONS = {".cbl", ".cob", ".cpy", ".py", ".txt", ".jcl", ".dat", ".md"}
+
+WORKER_IMAGE = os.environ.get("RP_WORKER_IMAGE", "rebirthproof-worker:1")
+CASE_TIMEOUT_S = 2.0
+CASE_CPU_S = 2
+CASE_MEMORY_MB = 128
+CONTAINER_MEMORY = "512m"
+CONTAINER_CPUS = "1"
+CONTAINER_PIDS = 64
+MAX_OUTPUT_BYTES = 64 * 1024
+MAX_CASES = 2000
+
+BEDROCK_MODEL_ID = os.environ.get("RP_BEDROCK_MODEL_ID", "")  # empty => deterministic demo mode
+BEDROCK_REGION = os.environ.get("AWS_REGION", os.environ.get("AWS_DEFAULT_REGION", "us-east-1"))
+AI_PROMPT_VERSION = "rules-explain-v1"
+AI_MAX_RETRIES = 3
