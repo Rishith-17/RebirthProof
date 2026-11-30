@@ -15,6 +15,8 @@ FAULTY_SRC = (SAMPLES / "faulty_migration_whlbill.py").read_text(encoding="utf-8
 
 needs_docker = pytest.mark.skipif(not sandbox.isolation_status()["isolated"],
                                   reason="isolated Docker worker unavailable")
+needs_java = pytest.mark.skipif(not sandbox.kind_available("java"), reason="isolated Java worker unavailable")
+FAULTY_JAVA_SRC = (SAMPLES / "FaultyMigrationWhlbill.java").read_text(encoding="utf-8")
 
 
 @pytest.fixture(autouse=True)

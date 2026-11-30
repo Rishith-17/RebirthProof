@@ -42,7 +42,25 @@ def connect() -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn
+
+
+MIGRATIONS = {  # Phase 1.5: target-specific verification evidence (additive, backward compatible)
+    "runs": {"target": "TEXT", "toolchain": "TEXT", "source_sha256": "TEXT", "candidate_sha256": "TEXT",
+             "config_hash": "TEXT"},
+}
+
+
+def _migrate(conn: sqlite3.Connection):
+    for table, cols in MIGRATIONS.items():
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        for col, typ in cols.items():
+            if col not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+    conn.execute("CREATE TABLE IF NOT EXISTS benchmarks (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL,"
+                 " file_id INTEGER NOT NULL, config_hash TEXT NOT NULL, result TEXT NOT NULL, created_at REAL NOT NULL)")
+    conn.commit()
 
 
 _conn: sqlite3.Connection | None = None

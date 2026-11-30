@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Targeted regression tests on save",
+      "trigger": "PostFileSave",
+      "description": "Runs only the test modules affected by changed backend, worker or sample files (shared stamp with the stop hook, so nothing runs twice).",
+      "matcher": "(backend[\\\\/].*\\.py|samples[\\\\/].*|worker[\\\\/].*)$",
+      "action": {
+        "type": "command",
+        "command": "python scripts/targeted_tests.py",
+        "timeout": 600
+      }
+    }
+  ]
+}

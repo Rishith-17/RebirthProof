@@ -2,7 +2,8 @@
 import sys
 from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP, getcontext, localcontext
 
-getcontext().prec = 64  # exact for all +,-,* intermediates of <=31-digit operands
+getcontext().prec = 1000  # effectively exact +,-,* like GnuCOBOL's GMP intermediates
+COB_MAX_DIGITS = 38  # GnuCOBOL 3.x division shift (verified against cobc 3.1.2)
 
 
 class CobolDataError(Exception):
@@ -138,11 +139,21 @@ class Group:
 
 
 def div(a, b):
+    """GnuCOBOL cob_decimal_div: quotient truncated at max(sa - sb, 0) + 38 decimal places."""
     if b == 0:
         raise SizeError("division by zero")
+    if a == 0:
+        return Decimal(0)
+    sa, sb = -a.as_tuple().exponent, -b.as_tuple().exponent
     with localcontext() as ctx:
-        ctx.prec = 40
-        return a / b
+        ctx.prec = 2000
+        ia, ib = int(a.scaleb(sa)), int(b.scaleb(sb))
+        qs = sa - sb
+        shift = COB_MAX_DIGITS + (-qs if qs < 0 else 0)
+        q = abs(ia) * 10 ** shift // abs(ib)
+        if (ia < 0) != (ib < 0):
+            q = -q
+        return Decimal(q).scaleb(-(qs + shift))
 
 
 def acmp(a, b):

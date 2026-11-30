@@ -38,8 +38,10 @@ Rejected: `GO TO`, `ALTER`, `CALL`, `STRING`, `INSPECT`, file I/O, `SET`, `INITI
 qualification (`OF`/`IN`), abbreviated combined conditions (`A = 1 OR 2`), `ACCEPT FROM`, `ACCEPT` into numeric items,
 alphanumeric-to-numeric `MOVE`, `DISPLAY`/alphanumeric use of signed or non-integer numeric fields.
 
-## Semantics (Python runtime)
-- All arithmetic uses `decimal.Decimal` with 64-digit precision; division uses 40 digits.
+## Semantics (Python `Decimal` and Java `BigDecimal` runtimes)
+- `+`, `-` and `*` are exact. Python uses a 1000-digit context and Java uses plain `BigDecimal` arithmetic. GnuCOBOL's GMP intermediates are also exact.
+- Division follows GnuCOBOL `cob_decimal_div`: the quotient is truncated at `max(sa - sb, 0) + 38` decimal places, where `sa` and `sb` are the operand scales. This was verified against cobc 3.1.2 on 258 cases in `test_semantics_gnucobol.py`. Phase 1's 40-significant-digit rule mismatched 170 of 206 experiment cases.
+- An uninitialised numeric-edited item displays as `MOVE ZERO` (for example `Z(10)9.99` shows `          0.00`, and `ZZZ.ZZ` shows blanks). This was verified against GnuCOBOL.
 - Stores truncate toward zero to the receiving scale, or round half-up with `ROUNDED`.
 - High-order digits beyond the PICTURE are truncated (no `ON SIZE ERROR` in subset); unsigned fields store magnitude.
 - Division by zero leaves receiving fields unchanged.

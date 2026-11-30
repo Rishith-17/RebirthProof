@@ -1,0 +1,233 @@
+    // ---- RebirthProof COBOL runtime (embedded; mirrors app/cobol/runtime.py) ----
+    static final int COB_MAX_DIGITS = 38; // GnuCOBOL 3.x division shift (verified against cobc 3.1.2)
+
+    static final class CobolDataError extends RuntimeException {
+        CobolDataError(String m) { super(m); }
+    }
+
+    static final class StopRun extends RuntimeException {
+        StopRun() { super(null, null, false, false); }
+    }
+
+    static final class SizeError extends RuntimeException {
+        SizeError() { super("size error", null, false, false); }
+    }
+
+    interface Storage {
+        int length();
+        String display();
+        void setText(String s);
+    }
+
+    static String fit(String s, int n) {
+        if (s.length() >= n) return s.substring(0, n);
+        StringBuilder b = new StringBuilder(n).append(s);
+        while (b.length() < n) b.append(' ');
+        return b.toString();
+    }
+
+    /** PIC X(n): fixed-length text. */
+    static final class Alnum implements Storage {
+        final int length;
+        String text;
+        Alnum(int length, String value) { this.length = length; setText(value); }
+        public int length() { return length; }
+        public void setText(String s) { text = fit(s, length); }
+        public String display() { return text; }
+    }
+
+    /** PIC [S]9(i)V9(s) DISPLAY: fixed-point value held as BigDecimal with scale s. */
+    static final class Num implements Storage {
+        final int intDigits, scale;
+        final boolean signed;
+        BigDecimal value = BigDecimal.ZERO;
+        String raw; // non-null when storage holds non-digit characters
+
+        Num(int intDigits, int scale, boolean signed, String value) {
+            this.intDigits = intDigits; this.scale = scale; this.signed = signed;
+            set(new BigDecimal(value), false);
+        }
+        public int length() { return intDigits + scale; }
+
+        void set(BigDecimal v, boolean rounded) {
+            BigDecimal q = v.setScale(scale, rounded ? RoundingMode.HALF_UP : RoundingMode.DOWN);
+            BigDecimal limit = BigDecimal.TEN.pow(intDigits);
+            if (q.abs().compareTo(limit) >= 0) { // high-order truncation (no ON SIZE ERROR in subset)
+                BigDecimal m = q.abs().remainder(limit);
+                q = q.signum() < 0 ? m.negate() : m;
+            }
+            if (!signed) q = q.abs();
+            value = q; raw = null;
+        }
+
+        BigDecimal get() {
+            if (raw != null) throw new CobolDataError("non-numeric data in numeric field: '" + raw + "'");
+            return value;
+        }
+
+        String digits() {
+            if (raw != null) return raw;
+            String d = value.abs().movePointRight(scale).toBigInteger().toString();
+            int n = length();
+            StringBuilder b = new StringBuilder();
+            for (int i = d.length(); i < n; i++) b.append('0');
+            String s = b.append(d).toString();
+            return s.substring(s.length() - n);
+        }
+
+        public void setText(String s) {
+            s = fit(s, length());
+            boolean digitsOnly = !s.isEmpty();
+            for (int i = 0; i < s.length(); i++) if (s.charAt(i) < '0' || s.charAt(i) > '9') digitsOnly = false;
+            if (digitsOnly) { value = new BigDecimal(new BigInteger(s), scale); raw = null; }
+            else raw = s;
+        }
+
+        boolean isNumeric() { return raw == null; }
+        public String display() { return digits(); }
+    }
+
+    /** Numeric-edited PIC using Z, 9, comma and period. */
+    static final class Edited implements Storage {
+        final String mask;
+        final int intDigits, scale;
+        String text;
+
+        Edited(String mask) {
+            this.mask = mask;
+            int dot = mask.indexOf('.');
+            String ip = dot < 0 ? mask : mask.substring(0, dot);
+            int n = 0;
+            for (char c : ip.toCharArray()) if (c == 'Z' || c == '9') n++;
+            intDigits = n;
+            scale = dot < 0 ? 0 : mask.length() - dot - 1;
+            text = fit("", mask.length());
+        }
+        public int length() { return mask.length(); }
+
+        void set(BigDecimal v, boolean rounded) {
+            Num n = new Num(intDigits, scale, false, "0");
+            n.set(v, rounded);
+            String digits = n.digits();
+            if (mask.indexOf('9') < 0 && n.value.signum() == 0) { text = fit("", mask.length()); return; }
+            StringBuilder out = new StringBuilder();
+            boolean suppress = true;
+            int di = 0;
+            for (char c : mask.toCharArray()) {
+                if (c == 'Z' || c == '9') {
+                    char d = digits.charAt(di++);
+                    if (suppress && c == 'Z' && d == '0') out.append(' ');
+                    else { suppress = false; out.append(d); }
+                } else if (c == ',') out.append(suppress ? ' ' : ',');
+                else { suppress = false; out.append('.'); }
+            }
+            text = out.toString();
+        }
+
+        public void setText(String s) { text = fit(s, mask.length()); }
+        public String display() { return text; }
+    }
+
+    /** Group item: concatenation of its children. */
+    static final class Group implements Storage {
+        final Storage[] children;
+        final int length;
+        Group(Storage... children) {
+            this.children = children;
+            int n = 0;
+            for (Storage c : children) n += c.length();
+            length = n;
+        }
+        public int length() { return length; }
+        public String display() {
+            StringBuilder b = new StringBuilder();
+            for (Storage c : children) b.append(c.display());
+            return b.toString();
+        }
+        public void setText(String s) {
+            s = fit(s, length);
+            int pos = 0;
+            for (Storage c : children) { c.setText(s.substring(pos, pos + c.length())); pos += c.length(); }
+        }
+    }
+
+    static BigDecimal bd(String v) { return new BigDecimal(v); }
+
+    /** GnuCOBOL cob_decimal_div: quotient truncated at max(sa - sb, 0) + 38 decimal places. */
+    static BigDecimal rpDiv(BigDecimal a, BigDecimal b) {
+        if (b.signum() == 0) throw new SizeError();
+        if (a.signum() == 0) return BigDecimal.ZERO;
+        int qs = a.scale() - b.scale();
+        int shift = COB_MAX_DIGITS + (qs < 0 ? -qs : 0);
+        BigInteger q = a.unscaledValue().multiply(BigInteger.TEN.pow(shift)).divide(b.unscaledValue());
+        return new BigDecimal(q, qs + shift);
+    }
+
+    static BigDecimal rpPow(BigDecimal base, int n) {
+        if (n == 0 && base.signum() == 0) throw new ArithmeticException("0 ** 0 is undefined");
+        return base.pow(n).round(new MathContext(1000, RoundingMode.HALF_EVEN));
+    }
+
+    static int rpAcmp(String a, String b) {
+        int n = Math.max(a.length(), b.length());
+        return Integer.signum(fit(a, n).compareTo(fit(b, n)));
+    }
+
+    static boolean rpOneOf(String v, String... options) {
+        for (String o : options) if (v.equals(o)) return true;
+        return false;
+    }
+
+    static boolean rpOneOf(BigDecimal v, BigDecimal... options) {
+        for (BigDecimal o : options) if (v.compareTo(o) == 0) return true;
+        return false;
+    }
+
+    static boolean rpIsNumericText(String s) {
+        if (s.isEmpty()) return false;
+        for (int i = 0; i < s.length(); i++) if (s.charAt(i) < '0' || s.charAt(i) > '9') return false;
+        return true;
+    }
+
+    static boolean rpIsAlphabetic(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!(c == ' ' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) return false;
+        }
+        return true;
+    }
+
+    private BufferedReader rpIn;
+    private final StringBuilder rpOut = new StringBuilder();
+
+    String rpAccept() {
+        try {
+            String line = rpIn.readLine();
+            return line == null ? "" : line;
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    void rpDisplay(boolean advancing, String... parts) {
+        for (String p : parts) rpOut.append(p);
+        if (advancing) rpOut.append('\n');
+    }
+
+    static void stopRun() { throw new StopRun(); }
+
+    /** Executes the program once. Returns the process exit code (0, or 1 on a runtime data error). */
+    public int run(BufferedReader in, PrintStream out, PrintStream err) {
+        rpIn = in;
+        try {
+            runParagraphs();
+        } catch (StopRun e) {
+            // STOP RUN
+        } catch (CobolDataError e) {
+            out.print(rpOut); out.flush();
+            err.println("RUNTIME-ERROR: " + e.getMessage());
+            return 1;
+        }
+        out.print(rpOut); out.flush();
+        return 0;
+    }

@@ -7,7 +7,8 @@ export type Rule = {
   evidence: { file: string; start_line: number; end_line: number; snippet: string };
   review_status: string; review_note: string;
 };
-export type Mapping = { cobol: [number, number]; python: [number, number]; kind: string };
+export type Mapping = { cobol: [number, number]; python: [number, number]; target?: [number, number]; kind: string };
+export type Target = { id: string; name: string; status: string; available: boolean; translator_version?: string; numeric_model?: string };
 export type ExecResult = { stdout: string; stderr?: string; exit_code: number; timed_out: boolean };
 export type Diff = { key: string; original: string | null; candidate: string | null };
 export type Field = { name: string; category: string; length: number; scale: number; pic: string; values: string[] };

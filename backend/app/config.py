@@ -12,9 +12,10 @@ MAX_FILE_BYTES = int(os.environ.get("RP_MAX_FILE_BYTES", 1024 * 1024))  # each e
 MAX_ZIP_TOTAL_BYTES = int(os.environ.get("RP_MAX_ZIP_TOTAL_BYTES", 20 * 1024 * 1024))
 MAX_ZIP_ENTRIES = int(os.environ.get("RP_MAX_ZIP_ENTRIES", 500))
 MAX_COMPRESSION_RATIO = 100
-ALLOWED_EXTENSIONS = {".cbl", ".cob", ".cpy", ".py", ".txt", ".jcl", ".dat", ".md"}
+ALLOWED_EXTENSIONS = {".cbl", ".cob", ".cpy", ".py", ".java", ".txt", ".jcl", ".dat", ".md"}
 
 WORKER_IMAGE = os.environ.get("RP_WORKER_IMAGE", "rebirthproof-worker:1")
+JAVA_WORKER_IMAGE = os.environ.get("RP_JAVA_WORKER_IMAGE", "rebirthproof-java-worker:1")
 CASE_TIMEOUT_S = 2.0
 CASE_CPU_S = 2
 CASE_MEMORY_MB = 128

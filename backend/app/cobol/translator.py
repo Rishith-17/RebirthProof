@@ -8,7 +8,7 @@ from pathlib import Path
 from .lexer import UnsupportedSyntax
 from .parser import DataItem, Program
 
-TRANSLATOR_VERSION = "1.0.0"
+TRANSLATOR_VERSION = "1.1.0"  # 1.1.0: GnuCOBOL-verified division, exact +,-,* (Phase 1.5)
 RUNTIME_SRC = (Path(__file__).parent / "runtime.py").read_text(encoding="utf-8")
 
 

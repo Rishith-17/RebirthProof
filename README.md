@@ -7,8 +7,10 @@ Requirements: Python 3.12+, Node 20+, Docker (running).
 ```powershell
 python -m pip install -r backend/requirements.txt
 powershell -ExecutionPolicy Bypass -File run.ps1   # http://127.0.0.1:8000
-python -m pytest backend/tests -q
+python scripts/targeted_tests.py --full   # complete test suite
 ```
+
+Targets: Python and Java (standalone, BigDecimal). C#, TypeScript, Go and Rust are planned. See [docs/TARGETS.md](docs/TARGETS.md).
 
 Demo: click **Load demo**, or upload a ZIP of `samples/wholesale`. Then open **Digital Twin**, pick the candidate `faulty_migration_whlbill.py` and click **Run differential**.
 

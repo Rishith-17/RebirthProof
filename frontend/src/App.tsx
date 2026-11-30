@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { api, Diff, Domain, ExecResult, Field, Mapping, Project, Rule } from "./api";
+import { api, Diff, Domain, ExecResult, Field, Mapping, Project, Rule, Target } from "./api";
 
 type Health = { execution: { isolated: boolean; mode: string }; mode: string };
 const TABS = ["Autopsy", "Business DNA", "Conversion", "Digital Twin", "Runs"] as const;
@@ -167,27 +167,61 @@ function CodePane({ title, text, hl, onLine }: { title: string; text: string; hl
           <span className="mr-3 inline-block w-8 select-none text-right text-slate-500">{n}</span>{l}</div>; })}</div></div>;
 }
 
+function useTargets() {
+  const [ts, setTs] = useState<Target[]>([]);
+  useEffect(() => { api.get<Target[]>("/api/targets").then(setTs); }, []);
+  return ts;
+}
+
+const PRIORITIES = ["type-safety", "enterprise-integration", "long-running-service", "rapid-iteration", "data-analytics", "scripting-batch"];
+
+function Recommend({ p, onPick }: { p: Project; onPick: (t: string) => void }) {
+  const [team, setTeam] = useState("");
+  const [platform, setPlatform] = useState("any");
+  const [prios, setPrios] = useState<string[]>([]);
+  const [rec, setRec] = useState<{ recommended: string | null; ranking: { target: string; score: number; available: boolean; reasons: string[] }[] } | null>(null);
+  const ask = async () => {
+    const r = await api.post<NonNullable<typeof rec>>("/api/targets/recommend", { project_id: p.id, team_languages: team.split(",").map((s) => s.trim()).filter(Boolean), platform, priorities: prios });
+    setRec(r); if (r.recommended) onPick(r.recommended);
+  };
+  return <div className="flex flex-wrap items-center gap-2 text-xs">
+    <span className="font-semibold">Recommend:</span>
+    <input placeholder="team languages, e.g. java" className="rounded border px-2 py-1" value={team} onChange={(e) => setTeam(e.target.value)} />
+    <select className="rounded border px-1 py-1" value={platform} onChange={(e) => setPlatform(e.target.value)}>
+      {["any", "jvm", "python"].map((x) => <option key={x}>{x}</option>)}</select>
+    {PRIORITIES.map((x) => <label key={x}><input type="checkbox" checked={prios.includes(x)} onChange={(e) => setPrios(e.target.checked ? [...prios, x] : prios.filter((y) => y !== x))} /> {x}</label>)}
+    <button className="rounded border px-2 py-1" onClick={ask}>Recommend</button>
+    {rec && <span>→ <b>{rec.recommended ?? "none available"}</b> ({rec.ranking.map((r) => `${r.target} ${r.score}${r.available ? "" : " unavailable"}`).join(", ")}) <span className="text-slate-500" title={rec.ranking.map((r) => `${r.target}: ${r.reasons.join("; ")}`).join("\n")}>why?</span></span>}
+  </div>;
+}
+
 function Conversion({ p, run }: P) {
   const [fid, setFid] = useState<number | null>(null);
-  const [conv, setConv] = useState<{ artifact_id: number; mapping_artifact_id: number; name: string; code: string; source: string; mapping: Mapping[]; translator_version: string } | null>(null);
+  const ts = useTargets();
+  const [target, setTarget] = useState("python");
+  const [conv, setConv] = useState<{ artifact_id: number; mapping_artifact_id: number; name: string; code: string; source: string; mapping: Mapping[]; translator_version: string; target: string } | null>(null);
   const [sel, setSel] = useState<Mapping | null>(null);
+  const tgtLines = (m: Mapping) => m.target ?? m.python;
   const pick = (line: number) => {
     const cands = (conv?.mapping ?? []).filter((m) => m.cobol[0] <= line && line <= m.cobol[1]);
     const best = cands.sort((a, b) => (a.cobol[1] - a.cobol[0]) - (b.cobol[1] - b.cobol[0]))[0] ?? null;
     setSel(best);
-    if (best) document.getElementById(`Python (${conv!.name})-${best.python[0]}`)?.scrollIntoView({ block: "center" });
+    if (best) document.getElementById(`Target (${conv!.name})-${tgtLines(best)[0]}`)?.scrollIntoView({ block: "center" });
   };
   return <div className="space-y-3">
-    <div className={card + " flex items-center gap-3"}>
+    <div className={card + " space-y-2"}><div className="flex items-center gap-3">
       <FilePicker p={p} value={fid} onChange={setFid} />
-      <button className={btn} disabled={!fid} onClick={() => run(async () => { setConv(await api.post(`/api/projects/${p.id}/convert`, { file_id: fid })); })}>Convert to Python (deterministic)</button>
+      <select className="rounded border px-2 py-1 text-sm" value={target} onChange={(e) => setTarget(e.target.value)}>
+        {ts.map((t) => <option key={t.id} value={t.id} disabled={!t.available}>{t.name}{t.status === "planned" ? " (planned, not implemented)" : t.available ? "" : " (worker unavailable)"}</option>)}</select>
+      <button className={btn} disabled={!fid || !ts.find((t) => t.id === target)?.available} onClick={() => run(async () => { setConv(await api.post(`/api/projects/${p.id}/convert`, { file_id: fid, target })); setSel(null); })}>Convert (deterministic)</button></div>
+      <Recommend p={p} onPick={(t) => { if (ts.find((x) => x.id === t)?.available) setTarget(t); }} />
       {conv && <><a className="text-sm text-indigo-700 underline" href={`/api/projects/${p.id}/artifacts/${conv.artifact_id}/download`}>Download {conv.name}</a>
         <a className="text-sm text-indigo-700 underline" href={`/api/projects/${p.id}/artifacts/${conv.mapping_artifact_id}/download`}>Download mapping</a>
         <span className="text-xs text-slate-500">translator v{conv.translator_version} · {conv.mapping.length} mapped spans · click a COBOL line</span></>}
     </div>
     {conv && <div className="grid grid-cols-2 gap-3">
       <CodePane title="COBOL source" text={conv.source} hl={sel?.cobol ?? null} onLine={pick} />
-      <CodePane title={`Python (${conv.name})`} text={conv.code} hl={sel?.python ?? null} />
+      <CodePane title={`Target (${conv.name})`} text={conv.code} hl={sel ? tgtLines(sel) : null} />
     </div>}
   </div>;
 }
@@ -203,14 +237,16 @@ function Outputs({ o, c, diffs, label }: { o: ExecResult; c: ExecResult; diffs: 
 
 function Twin({ p, run }: P) {
   const [fid, setFid] = useState<number | null>(null);
-  const [cand, setCand] = useState("generated");
+  const [cand, setCand] = useState("generated:python");
   const [layout, setLayout] = useState<{ layout: { record: string; fields: Field[] }[]; domains: Record<string, Domain> } | null>(null);
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [single, setSingle] = useState<any>(null);
   const [diff, setDiff] = useState<any>(null);
   const [seed, setSeed] = useState(20261130);
   const [rnd, setRnd] = useState(100);
-  const pyFiles = useMemo(() => p.files.filter((f) => f.language === "python"), [p]);
+  const ts = useTargets();
+  const pyFiles = useMemo(() => p.files.filter((f) => ts.some((t) => t.available && t.id === f.language)), [p, ts]);
+  const [bench, setBench] = useState<Bench | null>(null);
   useEffect(() => {
     if (!fid) return;
     api.get<NonNullable<typeof layout>>(`/api/projects/${p.id}/twin/layout?file_id=${fid}`).then((l) => {
@@ -223,8 +259,8 @@ function Twin({ p, run }: P) {
       <span className="text-sm">Original:</span><FilePicker p={p} value={fid} onChange={setFid} />
       <span className="text-sm">Candidate:</span>
       <select className="rounded border px-2 py-1 text-sm" value={cand} onChange={(e) => setCand(e.target.value)}>
-        <option value="generated">Generated Python (RebirthProof translator)</option>
-        {pyFiles.map((f) => <option key={f.id} value={`file:${f.id}`}>{f.path}</option>)}</select>
+        {ts.filter((t) => t.status !== "planned").map((t) => <option key={t.id} value={`generated:${t.id}`} disabled={!t.available}>Generated {t.name}{t.available ? "" : " (worker unavailable)"}</option>)}
+        {pyFiles.map((f) => <option key={f.id} value={`file:${f.id}`}>{f.path} ({f.language})</option>)}</select>
     </div>
     {layout && <div className={card}>
       <h2 className="mb-2 font-semibold">Side-by-side execution</h2>
@@ -250,6 +286,25 @@ function Twin({ p, run }: P) {
       </div>
       {diff && <DiffReport d={diff} />}
     </div>
+    <div className={card}>
+      <h2 className="mb-2 font-semibold">Benchmark (same 1001-case workload, 3 repeated isolated runs per subject)</h2>
+      <button className={btn} disabled={!fid} onClick={() => run(async () => { setBench(await api.post(`/api/projects/${p.id}/benchmark`, { file_id: fid, targets: ts.filter((t) => t.available).map((t) => t.id), repeats: 3 })); })}>Run benchmark (~3 min)</button>
+      {bench && <BenchTable b={bench} />}
+    </div>
+  </div>;
+}
+
+type Stat = { n: number; min: number; median: number; p95: number; max: number } | null;
+type Bench = { cases_per_run: number; repeats: number; definitions: Record<string, string>; subjects: Record<string, { aggregate: Record<string, Stat>; runs: { toolchain: string }[] }> };
+
+function BenchTable({ b }: { b: Bench }) {
+  const keys = ["host_wall_ms", "container_roundtrip_ms", "compile_ms", "first_case_ms", "case_latency_median_ms", "compile_peak_rss_kb", "exec_peak_rss_kb"];
+  const f = (s: Stat) => (s ? `${s.median} (${s.min}–${s.max})` : "n/a");
+  return <div className="mt-3 text-sm">
+    <table className="w-full"><thead className="text-left text-slate-500"><tr><th>Metric (median, min–max over {b.repeats} runs)</th>{Object.keys(b.subjects).map((s) => <th key={s}>{s}</th>)}</tr></thead>
+      <tbody>{keys.map((k) => <tr key={k} className="border-t"><td className="font-mono text-xs">{k}</td>{Object.values(b.subjects).map((s, i) => <td key={i} className="font-mono text-xs">{f(s.aggregate[k])}</td>)}</tr>)}
+        <tr className="border-t"><td className="text-xs">toolchain</td>{Object.values(b.subjects).map((s, i) => <td key={i} className="text-xs">{s.runs[0]?.toolchain}</td>)}</tr></tbody></table>
+    <ul className="mt-2 list-disc pl-5 text-xs text-slate-500">{Object.entries(b.definitions).map(([k, v]) => <li key={k}><b>{k}</b>: {v}</li>)}</ul>
   </div>;
 }
 function DiffReport({ d }: { d: any }) {
@@ -273,8 +328,9 @@ function Runs({ p }: { p: Project }) {
   const [runs, setRuns] = useState<any[]>([]);
   useEffect(() => { api.get<typeof runs>(`/api/projects/${p.id}/runs`).then(setRuns); }, [p.id]);
   return <div className={card}><h2 className="mb-2 font-semibold">Persisted execution runs</h2>
-    <table className="w-full text-sm"><thead className="text-left text-slate-500"><tr><th>#</th><th>Kind</th><th>Candidate</th><th>Seed</th><th>Result</th><th>When</th></tr></thead>
-      <tbody>{runs.map((r) => <tr key={r.id} className="border-t"><td>{r.id}</td><td>{r.kind}</td><td>{r.candidate}</td><td>{r.seed ?? "-"}</td>
+    <table className="w-full text-sm"><thead className="text-left text-slate-500"><tr><th>#</th><th>Kind</th><th>Target</th><th>Candidate</th><th>Seed</th><th>Evidence</th><th>Result</th><th>When</th></tr></thead>
+      <tbody>{runs.map((r) => <tr key={r.id} className="border-t"><td>{r.id}</td><td>{r.kind}</td><td>{r.target ?? "-"}</td><td>{r.candidate}</td><td>{r.seed ?? "-"}</td>
+        <td className="text-xs" title={r.toolchain ? JSON.stringify(r.toolchain, null, 1) : ""}>{r.stale ? <span className="text-amber-700">stale: {r.stale_reasons.join("; ")}</span> : <span className="text-emerald-700">current</span>}</td>
         <td>{r.kind === "differential" ? `${r.summary.mismatches}/${r.summary.cases} mismatches` : r.summary.match ? "match" : "mismatch"}</td>
         <td>{new Date(r.created_at * 1000).toLocaleString()}</td></tr>)}</tbody></table></div>;
 }

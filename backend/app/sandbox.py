@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import functools
 import json
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from pathlib import Path
 
@@ -22,24 +24,37 @@ class IsolationUnavailable(RuntimeError):
     pass
 
 
-@functools.lru_cache(maxsize=1)
-def _docker_ok() -> bool:
+IMAGES = {"cobol": config.WORKER_IMAGE, "python": config.WORKER_IMAGE, "java": config.JAVA_WORKER_IMAGE}
+
+
+@functools.lru_cache(maxsize=8)
+def image_id(image: str) -> str | None:
+    """Docker image id (content hash) or None when Docker/image is unavailable."""
     if not shutil.which("docker"):
-        return False
+        return None
     try:
-        r = subprocess.run(["docker", "image", "inspect", config.WORKER_IMAGE], capture_output=True, timeout=20)
-        return r.returncode == 0
+        r = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", image], capture_output=True, timeout=20)
+        return r.stdout.decode().strip() if r.returncode == 0 else None
     except (OSError, subprocess.TimeoutExpired):
-        return False
+        return None
+
+
+def _docker_ok() -> bool:
+    return image_id(config.WORKER_IMAGE) is not None
+
+
+def kind_available(kind: str) -> bool:
+    return _docker_ok() and image_id(IMAGES[kind]) is not None
 
 
 def isolation_status() -> dict:
     ok = _docker_ok()
     return {"isolated": ok, "image": config.WORKER_IMAGE,
-            "mode": "docker-worker" if ok else "trusted-samples-only"}
+            "mode": "docker-worker" if ok else "trusted-samples-only",
+            "java_worker": kind_available("java")}
 
 
-def docker_args(name: str, job_dir: Path) -> list[str]:
+def docker_args(name: str, job_dir: Path, image: str | None = None) -> list[str]:
     return [
         "docker", "run", "--rm", "--name", name,
         "--network", "none", "--read-only", "--cap-drop", "ALL",
@@ -47,18 +62,20 @@ def docker_args(name: str, job_dir: Path) -> list[str]:
         "--memory", config.CONTAINER_MEMORY, "--memory-swap", config.CONTAINER_MEMORY,
         "--cpus", config.CONTAINER_CPUS, "--pids-limit", str(config.CONTAINER_PIDS), "--ipc", "none",
         "--tmpfs", "/work:rw,exec,nosuid,nodev,size=64m,mode=1777", "--tmpfs", "/tmp:rw,nosuid,nodev,size=16m,mode=1777",
-        "-v", f"{job_dir}:/job:ro", config.WORKER_IMAGE,
+        "-v", f"{job_dir}:/job:ro", image or config.WORKER_IMAGE,
     ]
 
 
-def run_batch(kind: str, code: str, cases: list[dict], trusted: bool = False) -> dict:
-    """Run `code` (kind 'cobol' or 'python') once per case stdin; returns driver result JSON."""
-    if kind not in ("cobol", "python"):
-        raise ValueError("kind must be cobol or python")
+def run_batch(kind: str, code: str, cases: list[dict], trusted: bool = False, main_class: str | None = None) -> dict:
+    """Run `code` (kind cobol, python or java) once per case stdin; returns driver result JSON."""
+    if kind not in IMAGES:
+        raise ValueError("kind must be cobol, python or java")
     if len(cases) > config.MAX_CASES:
         raise ValueError(f"too many cases (max {config.MAX_CASES})")
-    entry = "prog.cbl" if kind == "cobol" else "prog.py"
-    job = {"kind": kind, "entry": entry, "cases": cases, "case_timeout": config.CASE_TIMEOUT_S,
+    if kind == "java" and not (main_class and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", main_class)):
+        raise ValueError("java requires a valid main class name")
+    entry = {"cobol": "prog.cbl", "python": "prog.py", "java": f"{main_class}.java"}[kind]
+    job = {"kind": kind, "entry": entry, "main_class": main_class, "cases": cases, "case_timeout": config.CASE_TIMEOUT_S,
            "max_output": config.MAX_OUTPUT_BYTES, "cpu_seconds": config.CASE_CPU_S,
            "memory_mb": config.CASE_MEMORY_MB}
     jobs_root = config.DATA_DIR / "jobs"
@@ -68,8 +85,15 @@ def run_batch(kind: str, code: str, cases: list[dict], trusted: bool = False) ->
         (job_dir / entry).write_text(code.replace("\r\n", "\n"), encoding="utf-8", newline="\n")
         (job_dir / "job.json").write_text(json.dumps(job), encoding="utf-8")
         if _docker_ok():
-            res = _run_docker(job_dir, len(cases))
+            if not kind_available(kind):
+                raise IsolationUnavailable(f"isolated {kind} worker image {IMAGES[kind]} is not built")
+            t0 = time.perf_counter()
+            res = _run_docker(job_dir, len(cases), IMAGES[kind])
+            res["host_wall_ms"] = round((time.perf_counter() - t0) * 1000, 2)
             res["isolation"] = "docker-worker"
+            res["image_id"] = image_id(IMAGES[kind])
+        elif kind == "java":
+            raise IsolationUnavailable("Java runs only in the isolated Java worker")
         elif trusted:
             res = _run_local_trusted(kind, job_dir / entry, cases)
             res["isolation"] = "local-trusted-sample"
@@ -80,11 +104,27 @@ def run_batch(kind: str, code: str, cases: list[dict], trusted: bool = False) ->
         shutil.rmtree(job_dir, ignore_errors=True)
 
 
-def _run_docker(job_dir: Path, n_cases: int) -> dict:
+def container_roundtrip_ms(kind: str) -> float:
+    """Host wall time of one locked-down `docker run` whose driver exits immediately (no code executed)."""
+    if not kind_available(kind):
+        raise IsolationUnavailable(f"isolated {kind} worker unavailable")
+    jobs_root = config.DATA_DIR / "jobs"
+    jobs_root.mkdir(parents=True, exist_ok=True)
+    job_dir = Path(tempfile.mkdtemp(dir=jobs_root))
+    try:
+        (job_dir / "job.json").write_text(json.dumps({"kind": kind, "noop": True}), encoding="utf-8")
+        t0 = time.perf_counter()
+        _run_docker(job_dir, 0, IMAGES[kind])
+        return round((time.perf_counter() - t0) * 1000, 2)
+    finally:
+        shutil.rmtree(job_dir, ignore_errors=True)
+
+
+def _run_docker(job_dir: Path, n_cases: int, image: str) -> dict:
     name = f"rp-{uuid.uuid4().hex[:12]}"
     timeout = 90 + n_cases * (config.CASE_TIMEOUT_S + 0.5)
     try:
-        p = subprocess.run(docker_args(name, job_dir), capture_output=True, timeout=timeout)
+        p = subprocess.run(docker_args(name, job_dir, image), capture_output=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         subprocess.run(["docker", "rm", "-f", name], capture_output=True)
         raise RuntimeError("worker exceeded overall time limit")

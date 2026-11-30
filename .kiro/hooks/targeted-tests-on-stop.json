@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Targeted regression tests on stop",
+      "trigger": "Stop",
+      "description": "At the end of an agent turn, tests only changes not already checked (no-op when nothing relevant changed). Full suite: python scripts/targeted_tests.py --full",
+      "action": {
+        "type": "command",
+        "command": "python scripts/targeted_tests.py",
+        "timeout": 900
+      }
+    }
+  ]
+}

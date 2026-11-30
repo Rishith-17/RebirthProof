@@ -119,3 +119,20 @@ def test_worker_blocks_network_env_writes_and_enforces_limits(monkeypatch):
     assert res["loop"]["timed_out"] or res["loop"]["exit_code"] != 0
     assert res["spam"]["truncated"] and len(res["spam"]["stdout"]) == config.MAX_OUTPUT_BYTES
     assert "MEM-OK" not in res["mem"]["stdout"] and res["mem"]["exit_code"] != 0
+
+
+def test_java_worker_uses_same_isolation_contract(tmp_path):
+    args = sandbox.docker_args("n", tmp_path, sandbox.IMAGES["java"])
+    assert args[-1] == config.JAVA_WORKER_IMAGE
+    assert args[:-1] == sandbox.docker_args("n", tmp_path)[:-1]  # identical flags for every worker
+
+
+def test_java_refused_without_isolation(monkeypatch):
+    monkeypatch.setattr(sandbox, "_docker_ok", lambda: False)
+    with pytest.raises(sandbox.IsolationUnavailable):
+        sandbox.run_batch("java", "public class A {}", [{"id": "1", "stdin": ""}], trusted=True, main_class="A")
+
+
+def test_java_main_class_validated():
+    with pytest.raises(ValueError):
+        sandbox.run_batch("java", "x", [], main_class="../../etc")

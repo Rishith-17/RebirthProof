@@ -3,6 +3,8 @@ $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 docker image inspect rebirthproof-worker:1 *> $null
 if ($LASTEXITCODE -ne 0) { docker build -t rebirthproof-worker:1 worker }
+docker image inspect rebirthproof-java-worker:1 *> $null
+if ($LASTEXITCODE -ne 0) { docker build -t rebirthproof-java-worker:1 -f worker/Dockerfile.java worker }
 if (-not (Test-Path frontend/dist/index.html)) {
   Push-Location frontend; npm install --no-fund --no-audit; npm run build; Pop-Location
 }

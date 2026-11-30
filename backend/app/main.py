@@ -9,8 +9,9 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import ai, config, sandbox, service
+from . import ai, config, sandbox, service, targets
 from .cobol.lexer import UnsupportedSyntax
+from .targets.recommend import recommend
 from .uploads import UploadError
 
 app = FastAPI(title="RebirthProof", version="0.1.0")
@@ -127,9 +128,55 @@ class FileRef(BaseModel):
     file_id: int
 
 
+class ConvertReq(FileRef):
+    target: str = Field("python", pattern=r"^[a-z]{1,20}$")
+
+
 @app.post("/api/projects/{pid}/convert")
-def convert(pid: str, body: FileRef):
-    return service.convert(_pid(pid), body.file_id)
+def convert(pid: str, body: ConvertReq):
+    return service.convert(_pid(pid), body.file_id, body.target)
+
+
+@app.get("/api/targets")
+def target_list():
+    return targets.catalogue()
+
+
+class RecommendReq(BaseModel):
+    project_id: str | None = None
+    team_languages: list[str] = Field(default_factory=list, max_length=20)
+    platform: str = "any"
+    priorities: list[str] = Field(default_factory=list, max_length=20)
+
+
+@app.post("/api/targets/recommend")
+def target_recommend(body: RecommendReq):
+    langs = None
+    if body.project_id:
+        langs = {}
+        for f in service.get_project(_pid(body.project_id))["files"]:
+            langs[f["language"]] = langs.get(f["language"], 0) + 1
+    return recommend(body.team_languages, body.platform, body.priorities, langs)
+
+
+@app.get("/api/projects/{pid}/targets")
+def target_evidence(pid: str, file_id: int):
+    return service.target_evidence(_pid(pid), file_id)
+
+
+class BenchReq(FileRef):
+    targets: list[str] = Field(default_factory=lambda: ["python", "java"], max_length=5)
+    repeats: int = Field(3, ge=1, le=5)
+
+
+@app.post("/api/projects/{pid}/benchmark")
+def benchmark(pid: str, body: BenchReq):
+    return service.run_benchmark(_pid(pid), body.file_id, body.targets, body.repeats)
+
+
+@app.get("/api/projects/{pid}/benchmarks")
+def benchmarks(pid: str):
+    return service.list_benchmarks(_pid(pid))
 
 
 @app.get("/api/projects/{pid}/artifacts/{aid}/download")

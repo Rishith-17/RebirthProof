@@ -23,12 +23,14 @@ _STR = re.compile(r"\"[^\"]*\"|'[^']*'")
 def detect_language(path: str, text: str) -> str:
     p = path.lower()
     head = text[:4000].upper()
+    if p.endswith(".py"):
+        return "python"
+    if p.endswith(".java"):
+        return "java"
     if p.endswith((".cbl", ".cob")) or re.search(r"\bIDENTIFICATION\s+DIVISION\b|\bPROGRAM-ID\b", head):
         return "cobol"
     if p.endswith(".cpy"):
         return "cobol-copybook"
-    if p.endswith(".py"):
-        return "python"
     if p.endswith(".jcl") or head.startswith("//"):
         return "jcl"
     return "text"
