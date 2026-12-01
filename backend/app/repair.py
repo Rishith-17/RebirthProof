@@ -93,7 +93,7 @@ def _attempt(pid, fid, adapter, base, code, code_sha, m, n, method, cases, sampl
     cand = f"repair:{rid}"
     ev = {"mutation": m.to_dict(), "defect_rule": defect["rule_id"]}
     try:
-        res = adapter.execute(new, cases)
+        res = adapter.execute(new, cases, jvm_mode=service.jvm_mode(pid, fid, base_spec))
         comp = res.get("compile")
         if comp and comp["exit_code"] != 0:
             ev["failing_cases"] = {"status": "compile-error", "stderr": comp["stderr"][:1000]}

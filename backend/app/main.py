@@ -4,12 +4,13 @@ from __future__ import annotations
 import json
 import re
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import ai, config, formal, ghost, hunt, mutation, passport, policy, repair, sandbox, service, targets
+from . import (adaptive, agent, ai, apigen, ask, config, enterprise, formal, ghost, hunt, jobs, knowledge, mutation,
+               passport, planner, policy, repair, sandbox, security, service, targets)
 from .cobol.lexer import UnsupportedSyntax
 from .targets.recommend import recommend
 from .uploads import UploadError
@@ -295,6 +296,156 @@ def passport_download(pid: str, ppid: int, fmt: str = "json"):
 @app.post("/api/demo/payroll")
 def demo_payroll():
     return service.create_demo("payroll")
+
+
+@app.post("/api/demo/security")
+def demo_security():
+    return service.create_demo("security")
+
+
+# ---- Phase 3: enterprise intelligence ---------------------------------------------------------
+@app.get("/api/projects/{pid}/graph")
+def dep_graph(pid: str, file_id: int):
+    return enterprise.dependency_graph(_pid(pid), file_id)
+
+
+@app.get("/api/projects/{pid}/graph/impact")
+def dep_impact(pid: str, file_id: int, node: str = Query(max_length=80)):
+    try:
+        return enterprise.change_impact(_pid(pid), file_id, node)
+    except KeyError:
+        raise HTTPException(404, "unknown graph node")
+
+
+class AskReq(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    mode: str = Field("deterministic", pattern=r"^(deterministic|bedrock)$")
+
+
+@app.post("/api/projects/{pid}/ask")
+def ask_legacy(pid: str, body: AskReq):
+    try:
+        return ask.ask(_pid(pid), body.question, body.mode)
+    except ai.AIUnavailable as e:
+        raise HTTPException(503, f"{e} (deterministic mode is always available)")
+
+
+class InvestigateReq(FileRef):
+    question: str = Field(min_length=1, max_length=1000)
+
+
+@app.post("/api/projects/{pid}/investigate")
+def investigate(pid: str, body: InvestigateReq):
+    try:
+        return agent.investigate(_pid(pid), body.file_id, body.question)
+    except ai.AIUnavailable as e:
+        raise HTTPException(503, str(e))
+
+
+@app.get("/api/projects/{pid}/docs")
+def doc_get(pid: str, file_id: int, kind: str = Query(pattern=r"^[a-z-]{3,20}$")):
+    return knowledge.generate(_pid(pid), file_id, kind)
+
+
+@app.get("/api/projects/{pid}/artifacts/{aid}/freshness")
+def artifact_fresh(pid: str, aid: int):
+    return enterprise.artifact_freshness(_pid(pid), aid)
+
+
+class PlanReq(FileRef):
+    team_languages: list[str] = Field(default_factory=list, max_length=10)
+    platform: str = Field("any", pattern=r"^(any|jvm|python)$")
+    priorities: list[str] = Field(default_factory=list, max_length=10)
+
+
+@app.post("/api/projects/{pid}/plan")
+def plan(pid: str, body: PlanReq):
+    return planner.plan(_pid(pid), body.file_id, body.team_languages, body.platform, body.priorities)
+
+
+@app.get("/api/projects/{pid}/portfolio")
+def portfolio(pid: str):
+    return planner.portfolio(_pid(pid))
+
+
+@app.post("/api/projects/{pid}/security")
+def security_scan(pid: str):
+    return security.scan_project(_pid(pid))
+
+
+@app.get("/api/projects/{pid}/apis/{fid}/contract")
+def api_contract(pid: str, fid: int):
+    return apigen.contract(_pid(pid), fid)
+
+
+@app.get("/api/projects/{pid}/apis/{fid}/openapi.json")
+def api_openapi(pid: str, fid: int):
+    return apigen.openapi(_pid(pid), fid)
+
+
+@app.post("/api/projects/{pid}/apis/{fid}/invoke")
+def api_invoke(pid: str, fid: int, body: dict, engine: str = Query("cobol", pattern=r"^(cobol|python|java)$")):
+    try:
+        return apigen.invoke(_pid(pid), fid, body, engine)
+    except apigen.ContractError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/api/projects/{pid}/apis/{fid}/compare")
+def api_compare(pid: str, fid: int, body: dict):
+    try:
+        return apigen.compare(_pid(pid), fid, body)
+    except apigen.ContractError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.get("/api/projects/{pid}/apis/{fid}/ui")
+def api_ui(pid: str, fid: int):
+    return apigen.generated_ui(_pid(pid), fid)
+
+
+class AdaptiveReq(CandReq):
+    limit: int = Field(6, ge=1, le=20)
+
+
+@app.post("/api/projects/{pid}/adaptive")
+def adaptive_run(pid: str, body: AdaptiveReq):
+    return adaptive.investigate(_pid(pid), body.file_id, body.candidate, limit=body.limit)
+
+
+class JobReq(CandReq):
+    kind: str = Field(pattern=r"^(quick|full)$")
+    sample: int = Field(150, ge=20, le=1000)
+
+
+@app.post("/api/projects/{pid}/jobs")
+def job_submit(pid: str, body: JobReq):
+    return jobs.submit(_pid(pid), body.kind, {"file_id": body.file_id, "candidate": body.candidate, "sample": body.sample})
+
+
+@app.get("/api/projects/{pid}/jobs")
+def job_list(pid: str):
+    return jobs.list_jobs(_pid(pid))
+
+
+@app.get("/api/jobs/{jid}")
+def job_get(jid: int):
+    return jobs.get(jid)
+
+
+@app.post("/api/jobs/{jid}/cancel")
+def job_cancel(jid: int):
+    return jobs.cancel(jid)
+
+
+@app.get("/api/ai/status")
+def ai_status():
+    return ai.live_status()
+
+
+@app.post("/api/ai/smoke")
+def ai_smoke():
+    return ai.smoke_test()
 
 
 @app.get("/api/projects/{pid}/artifacts/{aid}/download")

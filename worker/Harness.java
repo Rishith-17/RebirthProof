@@ -29,10 +29,11 @@ public final class Harness {
         int start = Integer.parseInt(a[2]);
         long timeoutMs = Long.parseLong(a[3]);
         int maxOut = Integer.parseInt(a[4]);
+        int end = a.length > 6 ? Math.min(Integer.parseInt(a[6]), cases.size()) : cases.size();
         PrintStream report = new PrintStream(new FileOutputStream(FileDescriptor.out), true, "UTF-8");
         InputStream sysIn = System.in; PrintStream sysOut = System.out, sysErr = System.err;
         java.net.URL classes = Paths.get(a[5]).toUri().toURL();
-        for (int i = start; i < cases.size(); i++) {
+        for (int i = start; i < end; i++) {
             // Fresh class loader per case: candidate static state cannot leak between cases.
             // (JVM-wide state such as System properties, default Locale or threads is NOT reset.)
             java.net.URLClassLoader loader = new java.net.URLClassLoader(new java.net.URL[]{classes},
@@ -80,6 +81,7 @@ public final class Harness {
             loader.close();
         }
         report.flush();
+        if (Boolean.getBoolean("rp.cds")) System.exit(0); // image build only: lets the JVM write the CDS archive
         Runtime.getRuntime().halt(0);
     }
 

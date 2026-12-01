@@ -68,7 +68,8 @@ def docker_args(name: str, job_dir: Path, image: str | None = None) -> list[str]
     ]
 
 
-def run_batch(kind: str, code: str, cases: list[dict], trusted: bool = False, main_class: str | None = None) -> dict:
+def run_batch(kind: str, code: str, cases: list[dict], trusted: bool = False, main_class: str | None = None,
+              jvm_mode: str = "per-case") -> dict:
     """Run `code` (kind cobol, python or java) once per case stdin; returns driver result JSON."""
     if kind not in IMAGES:
         raise ValueError("kind must be cobol, python or java")
@@ -77,7 +78,9 @@ def run_batch(kind: str, code: str, cases: list[dict], trusted: bool = False, ma
     if kind == "java" and not (main_class and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", main_class)):
         raise ValueError("java requires a valid main class name")
     entry = {"cobol": "prog.cbl", "python": "prog.py", "java": f"{main_class}.java"}[kind]
-    job = {"kind": kind, "entry": entry, "main_class": main_class, "cases": cases, "case_timeout": config.CASE_TIMEOUT_S,
+    if jvm_mode not in ("per-case", "shared"):
+        raise ValueError("jvm_mode must be per-case or shared")
+    job = {"kind": kind, "entry": entry, "main_class": main_class, "cases": cases, "jvm_mode": jvm_mode, "case_timeout": config.CASE_TIMEOUT_S,
            "max_output": config.MAX_OUTPUT_BYTES, "cpu_seconds": config.CASE_CPU_S,
            "memory_mb": config.CASE_MEMORY_MB}
     jobs_root = config.DATA_DIR / "jobs"
@@ -89,6 +92,8 @@ def run_batch(kind: str, code: str, cases: list[dict], trusted: bool = False, ma
         if _docker_ok():
             if not kind_available(kind):
                 raise IsolationUnavailable(f"isolated {kind} worker image {IMAGES[kind]} is not built")
+            if kind == "java" and jvm_mode == "per-case" and len(cases) > config.SHARD_MIN_CASES:
+                return _run_sharded(job_dir, job, code, entry, cases)
             t0 = time.perf_counter()
             res = _run_docker(job_dir, len(cases), IMAGES[kind])
             res["host_wall_ms"] = round((time.perf_counter() - t0) * 1000, 2)
@@ -106,7 +111,7 @@ def run_batch(kind: str, code: str, cases: list[dict], trusted: bool = False, ma
         shutil.rmtree(job_dir, ignore_errors=True)
 
 
-def run_variants(kind: str, variants: list[dict], cases: list[dict]) -> dict:
+def run_variants(kind: str, variants: list[dict], cases: list[dict], jvm_mode: str = "per-case") -> dict:
     """Run several disposable programs (id, code, main_class) against the same cases in ONE
     isolated container. Never falls back to the host: variants are always untrusted."""
     if kind not in ("python", "java", "cobol"):
@@ -128,7 +133,7 @@ def run_variants(kind: str, variants: list[dict], cases: list[dict]) -> dict:
             (job_dir / f"v{i}").mkdir()
             (job_dir / f"v{i}" / name).write_text(v["code"].replace("\r\n", "\n"), encoding="utf-8", newline="\n")
             vs.append({"id": v["id"], "entry": f"v{i}/{name}", "main_class": mc})
-        job = {"kind": kind, "variants": vs, "cases": cases, "case_timeout": config.CASE_TIMEOUT_S,
+        job = {"kind": kind, "variants": vs, "cases": cases, "jvm_mode": jvm_mode, "case_timeout": config.CASE_TIMEOUT_S,
                "max_output": config.MAX_OUTPUT_BYTES, "cpu_seconds": config.CASE_CPU_S,
                "memory_mb": config.CASE_MEMORY_MB}
         (job_dir / "job.json").write_text(json.dumps(job), encoding="utf-8")
@@ -140,6 +145,40 @@ def run_variants(kind: str, variants: list[dict], cases: list[dict]) -> dict:
         return res
     finally:
         shutil.rmtree(job_dir, ignore_errors=True)
+
+
+def _run_sharded(job_dir: Path, job: dict, code: str, entry: str, cases: list[dict]) -> dict:
+    """Per-case-JVM Java runs split across at most SHARD_CONTAINERS concurrent containers. Every shard
+    is a separate container with exactly the same isolation flags; nothing is shared between shards."""
+    from concurrent.futures import ThreadPoolExecutor
+    n = min(config.SHARD_CONTAINERS, max(1, len(cases) // config.SHARD_MIN_CASES))
+    chunks = [cases[i::n] for i in range(n)]
+    dirs = []
+    for i, chunk in enumerate(chunks):
+        d = job_dir / f"shard{i}"
+        d.mkdir()
+        (d / entry).write_text(code.replace("\r\n", "\n"), encoding="utf-8", newline="\n")
+        (d / "job.json").write_text(json.dumps({**job, "cases": chunk}), encoding="utf-8")
+        dirs.append(d)
+    from .jobs import current
+    job = current.get()
+
+    def shard(ic):
+        current.set(job)  # propagate job cancellation/registration into the shard thread
+        return _run_docker(dirs[ic[0]], len(ic[1]), IMAGES["java"])
+    t0 = time.perf_counter()
+    with ThreadPoolExecutor(n) as ex:
+        parts = list(ex.map(shard, enumerate(chunks)))
+    by_id = {c["id"]: c for p in parts for c in p["cases"]}
+    res = {**parts[0], "cases": [by_id[c["id"]] for c in cases if c["id"] in by_id],
+           "jvm": [j for p in parts for j in p.get("jvm", [])][:64], "shards": n,
+           "driver_elapsed_ms": max(p.get("driver_elapsed_ms", 0) for p in parts)}
+    if any(p["compile"] and p["compile"]["exit_code"] != 0 for p in parts):
+        res["compile"] = next(p["compile"] for p in parts if p["compile"]["exit_code"] != 0)
+    res["host_wall_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+    res["isolation"] = "docker-worker"
+    res["image_id"] = image_id(IMAGES["java"])
+    return res
 
 
 def container_roundtrip_ms(kind: str) -> float:
@@ -159,13 +198,39 @@ def container_roundtrip_ms(kind: str) -> float:
 
 
 def _run_docker(job_dir: Path, n_cases: int, image: str) -> dict:
+    from .jobs import current  # application job context (progress/cancellation), if any
+    job = current.get()
     name = f"rp-{uuid.uuid4().hex[:12]}"
     timeout = 90 + n_cases * (config.CASE_TIMEOUT_S + 0.5)
+    if job:
+        job.register(name)  # raises Cancelled if the job was cancelled; cancel() force-removes registered containers
     try:
-        p = subprocess.run(docker_args(name, job_dir, image), capture_output=True, timeout=timeout)
+        if job is None:
+            p = subprocess.run(docker_args(name, job_dir, image), capture_output=True, timeout=timeout)
+        else:  # poll so a cancellation that races container creation still removes it
+            proc = subprocess.Popen(docker_args(name, job_dir, image), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    out, err = proc.communicate(timeout=0.5)
+                    break
+                except subprocess.TimeoutExpired:
+                    if job.cancel_reason or time.monotonic() > deadline:
+                        subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=30)
+                        proc.kill()
+                        proc.communicate()
+                        if job.cancel_reason:
+                            job.check()
+                        raise subprocess.TimeoutExpired(proc.args, timeout)
+            p = subprocess.CompletedProcess(proc.args, proc.returncode, out, err)
     except subprocess.TimeoutExpired:
         subprocess.run(["docker", "rm", "-f", name], capture_output=True)
         raise RuntimeError("worker exceeded overall time limit")
+    finally:
+        if job:
+            job.unregister(name)
+    if job:
+        job.check()
     if p.returncode != 0:
         raise RuntimeError(f"worker failed (exit {p.returncode}): {p.stderr[:2000].decode('utf-8', 'replace')}")
     return json.loads(p.stdout.decode("utf-8"))

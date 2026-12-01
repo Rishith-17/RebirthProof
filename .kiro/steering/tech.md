@@ -6,6 +6,8 @@
   `app/sandbox.py::run_batch` (targets via `app/targets` adapters). Never execute uploaded or generated code on the host.
 - Verification (Phase 2): see docs/VERIFICATION.md. Symbolic front-ends must stay independent (COBOL from the AST,
   candidates from their own source); anything not modelled faithfully returns UNSUPPORTED, never UNSAT.
+- Enterprise features (Phase 3): see docs/ENTERPRISE.md. Uploaded Java runs one JVM per case; only generated or
+  approved candidates may share a JVM. Redact secrets (`security.redact`) before logging, indexing or model calls.
 - Targets: see docs/TARGETS.md. New targets implement `TargetAdapter`; runtimes must match GnuCOBOL semantics
   (verify with `test_semantics_gnucobol.py`).
 - Worker flags are a security contract: `--network none --read-only --cap-drop ALL --security-opt no-new-privileges

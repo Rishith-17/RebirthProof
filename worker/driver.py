@@ -103,13 +103,19 @@ def run_java(job, cases, timeout, max_out):
         for c in cases:
             data = c["stdin"].encode("latin-1", "replace")
             f.write(f"{c['id']}\n{len(data)}\n".encode() + data)
+    per_case = job.get("jvm_mode", "per-case") != "shared"
     results, jvms, start = [], [], 0
     while start < len(cases):
-        remaining = len(cases) - start
-        # candidate classes are NOT on the classpath: the harness loads them per case in a fresh loader
-        cmd = ["java", *JVM, "-cp", "/opt/rp/harness", "Harness", cls, case_file, str(start),
-               str(int(timeout * 1000)), str(max_out), f"{WORK}/classes"]
-        r = run(cmd, b"", 20 + remaining * (timeout + 0.5), 64 << 20, 60 + int(remaining * timeout), 0, 256)
+        # shared: one warm JVM for trusted candidates (fresh class loader per case).
+        # per-case: a NEW JVM process per case for untrusted candidates (no shared JVM-wide state).
+        end = start + 1 if per_case else len(cases)
+        n = end - start
+        # candidate classes are NOT on the classpath: the harness loads them in a fresh loader
+        # measured in-container (1 CPU): -Xint + CDS 384 ms/JVM vs 636 ms default for the billing fixture
+        fast = ["-Xint", "-XX:SharedArchiveFile=/opt/rp/rp.jsa", "-Xshare:auto"] if per_case else []
+        cmd = ["java", *JVM, *fast, "-cp", "/opt/rp/harness.jar", "Harness",
+               cls, case_file, str(start), str(int(timeout * 1000)), str(max_out), f"{WORK}/classes", str(end)]
+        r = run(cmd, b"", 20 + n * (timeout + 0.5), 64 << 20, (int(timeout) + 3) if per_case else 60 + int(n * timeout), 0)
         got = 0
         for line in r["stdout"].splitlines():
             parts = line.split("\t")
@@ -125,7 +131,9 @@ def run_java(job, cases, timeout, max_out):
                             "truncated": False, "duration_ms": r["duration_ms"], "stdout": "",
                             "stderr": r["stderr"][:4096]})
             got = 1
-        jvms.append({"cases": got, "wall_ms": r["duration_ms"], "max_rss_kb": r["max_rss_kb"]})
+        if not per_case or len(jvms) < 64:  # per-case: keep a bounded sample of JVM stats
+            jvms.append({"cases": got, "wall_ms": r["duration_ms"], "max_rss_kb": r["max_rss_kb"],
+                         "mode": "per-case" if per_case else "shared"})
         start += got
     return results, jvms
 

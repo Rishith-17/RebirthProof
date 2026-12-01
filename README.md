@@ -14,6 +14,8 @@ Targets: Python and Java (standalone, BigDecimal). C#, TypeScript, Go and Rust a
 
 Verification (Phase 2): bug hunting, bounded Z3 equivalence checks, self-healing repairs, ghost-rule detection, legacy policy investigation, mutation testing and Proof Passports. See [docs/VERIFICATION.md](docs/VERIFICATION.md). Try the **Verification** tab with the wholesale demo or the **Payroll demo**.
 
+Enterprise intelligence (Phase 3): dependency map, Ask Your Legacy, generated docs, modernization planner, security autopsy, API playground, generated app, adaptive tests and background jobs. See [docs/ENTERPRISE.md](docs/ENTERPRISE.md) and the **Enterprise** tab.
+
 Demo: click **Load demo**, or upload a ZIP of `samples/wholesale`. Then open **Digital Twin**, pick the candidate `faulty_migration_whlbill.py` and click **Run differential**.
 
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) and [docs/COBOL_SUBSET.md](docs/COBOL_SUBSET.md).

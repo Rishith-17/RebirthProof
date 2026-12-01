@@ -152,7 +152,7 @@ def run(pid: str, fid: int, candidates: list[str], seed: int = 20261130) -> dict
     for cand in candidates:
         adapter, code, label = service._candidate(pid, fid, cand)
         csha = service.sha(code)
-        res = adapter.execute(code, slim)
+        res = adapter.execute(code, slim, jvm_mode=service.jvm_mode(pid, fid, cand))
         c_out = [c["stdout"] for c in res["cases"]]
         c_res = check(policy, cases, c_out)
         findings = []

@@ -30,8 +30,11 @@ class TargetAdapter(ABC):
     def available(self) -> bool:
         return sandbox.kind_available(self.worker_kind)
 
-    def execute(self, code: str, cases: list[dict], trusted: bool = False) -> dict:
-        res = sandbox.run_batch(self.worker_kind, code, cases, trusted=trusted, main_class=self.entry_for(code))
+    def execute(self, code: str, cases: list[dict], trusted: bool = False, jvm_mode: str = "per-case") -> dict:
+        """jvm_mode="shared" (one warm JVM, fresh class loader per case) only for trusted generated or approved
+        candidates; arbitrary uploaded Java always gets a new JVM process per case."""
+        res = sandbox.run_batch(self.worker_kind, code, cases, trusted=trusted, main_class=self.entry_for(code),
+                                jvm_mode=jvm_mode)
         for c in res["cases"]:
             c["stdout"] = self.normalize_output(c["stdout"])
         return res

@@ -38,6 +38,8 @@ def run(pid: str, fid: int, candidate: str, limit: int = 30, seed: int = 2026113
     f, prog = service._cobol(pid, fid)
     adapter, code, label = service._candidate(pid, fid, candidate)
     cases = suite(prog, seed, suite_size)
+    from .adaptive import regression_cases  # validated distinguishing inputs found by adaptive investigation
+    cases += regression_cases(pid, fid, f["sha256"])
     slim = [{"id": c["id"], "stdin": c["stdin"]} for c in cases]
     suite_sha = service.sha(json.dumps([c["stdin"] for c in slim]))
     oracle = sandbox.run_batch("cobol", f["text"], slim, trusted=bool(service.get_project(pid)["trusted"]))
@@ -65,7 +67,7 @@ def run(pid: str, fid: int, candidate: str, limit: int = 30, seed: int = 2026113
     t_exec = None
     if todo:
         variants = [{"id": m.id, "code": mc, "main_class": adapter.entry_for(mc)} for m, mc, _ in todo]
-        res = sandbox.run_variants(adapter.worker_kind, variants, slim)
+        res = sandbox.run_variants(adapter.worker_kind, variants, slim, jvm_mode=service.jvm_mode(pid, fid, candidate))
         t_exec = res.get("host_wall_ms")
         by_id = {v["id"]: v for v in res["variants"]}
         for m, mc, key in todo:

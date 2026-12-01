@@ -23,6 +23,9 @@ CONTAINER_MEMORY = "512m"
 CONTAINER_CPUS = "1"
 CONTAINER_PIDS = 64
 MAX_OUTPUT_BYTES = 64 * 1024
+SHARD_CONTAINERS = int(os.environ.get("RP_SHARD_CONTAINERS", 4))  # concurrent per-case-JVM Java containers
+SHARD_MIN_CASES = 50
+MAX_CONCURRENT_JOBS = int(os.environ.get("RP_MAX_CONCURRENT_JOBS", 2))
 MAX_CASES = 2000
 
 BEDROCK_MODEL_ID = os.environ.get("RP_BEDROCK_MODEL_ID", "")  # empty => deterministic demo mode

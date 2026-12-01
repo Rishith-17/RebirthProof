@@ -19,6 +19,11 @@ Both implemented targets accept the full COBOL subset in [COBOL_SUBSET.md](COBOL
 ## Isolation
 Every worker image runs with the same `docker run` flags (enforced by `test_java_worker_uses_same_isolation_contract`). Without Docker, Java never runs.
 
+**JVM modes (Phase 3):**
+- **Shared JVM:** generated candidates and approved repairs run in one warm JVM, with a fresh class loader per case.
+- **Per-case JVM:** uploaded Java, and unapproved code derived from it, starts a new JVM process for every case. Runs are split across at most `RP_SHARD_CONTAINERS` (4) concurrent containers, each with identical flags.
+- **Measured cost:** on this machine a per-case JVM costs about 380 ms with `-Xint` and the built-in class-data-sharing archive.
+
 | Limit | Python and COBOL workers | Java worker |
 |---|---|---|
 | Per-case wall time | 2 s | 2 s |

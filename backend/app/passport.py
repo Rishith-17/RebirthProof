@@ -97,6 +97,14 @@ def build(pid: str, fid: int, candidate: str) -> dict:
                 for fnd in c["findings"]:
                     if fnd["classification"] not in ("compliant", "approved-intentional-change"):
                         risks.append(f"policy {fnd['assertion']}: {fnd['classification']}")
+    from . import security as _sec
+    _s = _sec.latest(pid)
+    if _s is None:
+        risks.append("no security scan recorded")
+    elif _s["source_hashes"].get(f["path"]) != f["sha256"]:
+        risks.append("security scan is stale for this source")
+    elif any(x["status"] == "confirmed" and x["file"] == f["path"] for x in _s["findings"]):
+        risks.append("confirmed security findings in the legacy source")
     risks.append("symbolic engine does not model division, exponentiation, loops, negative values or high-order "
                  "truncation; programs using them get UNSUPPORTED")
     body = {
@@ -118,6 +126,7 @@ def build(pid: str, fid: int, candidate: str) -> dict:
         "policy": pol and {k: pol[k] for k in ("policy_id", "policy_sha256", "policy_file", "cases", "original")} | {
             "candidate": next((c for c in pol["candidates"] if c["candidate_sha256"] == csha), None)},
         "repairs": repairs, "approvals": approvals,
+        **_phase3(pid, fid, f, csha),
         "unsupported_constructs": {"target_specific": unsupported_constructs, "subset": "docs/COBOL_SUBSET.md"},
         "freshness": {"differential_stale_reasons": fresh.get("differential"), "symbolic_fresh": symbolic and symbolic["fresh"]},
         "unresolved_risks": risks,
@@ -138,6 +147,34 @@ def build(pid: str, fid: int, candidate: str) -> dict:
             "INSERT INTO passports (project_id, file_id, candidate, content_sha256, passport, report, created_at)"
             " VALUES (?,?,?,?,?,?,?)", (pid, fid, label, content_sha, canonical(passport), report, db.now())).lastrowid
     return {"passport": passport, "report": report}
+
+
+def _phase3(pid, fid, f, csha) -> dict:
+    """Phase 3 evidence: dependency graph digest, security scan (redacted), adaptive tests, document freshness."""
+    from . import adaptive, enterprise, security
+    g = enterprise.dependency_graph(pid, fid)
+    sec = security.latest(pid)
+    ad = adaptive.latest(pid, fid)
+    docs = []
+    for a in db.q("SELECT id, kind, name, meta FROM artifacts WHERE project_id = ? AND file_id = ? AND (kind LIKE 'doc:%' "
+                  "OR kind = 'ui:form') ORDER BY id DESC", (pid, fid)):
+        if a["kind"] not in {d["kind"] for d in docs}:
+            docs.append({"kind": a["kind"], "artifact_id": a["id"], "name": a["name"],
+                         **enterprise.artifact_freshness(pid, a["id"])})
+    return {
+        "dependency_graph": {"stats": g["stats"], "graph_sha256": service.sha(canonical({"n": g["nodes"], "e": g["edges"]})),
+                             "migration_order": g["migration_order"], "source_sha256": g["source_sha256"]},
+        "security": sec and {"counts": sec["counts"], "tools": sec["tools"], "coverage_note": sec["coverage_note"],
+                             "findings": [x for x in sec["findings"] if x["file"] == f["path"]
+                                          or x["file"].startswith("generated:")],
+                             "source_sha256_at_scan": sec["source_hashes"].get(f["path"]),
+                             "fresh": sec["source_hashes"].get(f["path"]) == f["sha256"]},
+        "adaptive_tests": ad and {**{k: ad[k] for k in ("counts", "survivors_investigated", "regression_cases")},
+                                  "fresh": ad["candidate_sha256"] == csha,
+                                  "mutants": [{k: m.get(k) for k in ("id", "description", "line", "classification")}
+                                              for m in ad["mutants"]]},
+        "documentation": docs,
+    }
 
 
 def render(p: dict) -> str:
@@ -191,6 +228,19 @@ def render(p: dict) -> str:
     L += ["", "## Repairs and approvals"]
     L += [f"- repair {r['id']} ({r['method']}, attempt {r['attempt']}): {r['status']}" for r in p["repairs"]] or ["- none"]
     L += [f"- approval {x['id']}: {x['decision']} {x['subject']} by {x['approver']} ({x['role']})" for x in p["approvals"]]
+    g = p.get("dependency_graph")
+    if g:
+        L += ["", "## Dependency graph", f"- {g['stats']['nodes']} nodes, {g['stats']['edges']} edges, sha256 "
+              f"`{g['graph_sha256'][:16]}`; migration order {', '.join(g['migration_order'])}"]
+    sec = p.get("security")
+    L += ["", "## Security autopsy"]
+    L += [f"- {sec['counts']} (fresh: {sec['fresh']}); tools {sec['tools']}; {sec['coverage_note']}"] if sec else ["- not run"]
+    ad = p.get("adaptive_tests")
+    if ad:
+        L += ["", "## Adaptive test investigation", f"- {ad['counts']} (fresh: {ad['fresh']}), "
+              f"{ad['regression_cases']} regression case(s) added"]
+    if p.get("documentation"):
+        L += ["", "## Generated documentation"] + [f"- {d['kind']}: fresh {d['fresh']}" for d in p["documentation"]]
     L += ["", "## Unresolved risks"] + [f"- {r}" for r in p["unresolved_risks"]]
     L += ["", "## Reproduce"] + [f"- `{v}`" for k, v in p["reproduction"].items() if isinstance(v, str) and k.startswith(("verify", "rerun"))]
     return "\n".join(L) + "\n"

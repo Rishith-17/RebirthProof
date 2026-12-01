@@ -46,7 +46,8 @@ def create_from_upload(name: str, filename: str, data: bytes) -> dict:
     return {"project_id": pid, "files": [f for f, _ in files], "skipped": skipped}
 
 
-DEMOS = {"wholesale": "Wholesale billing demo (bundled)", "payroll": "Payroll policy demo (bundled)"}
+DEMOS = {"wholesale": "Wholesale billing demo (bundled)", "payroll": "Payroll policy demo (bundled)",
+         "security": "Security fixtures (bundled, synthetic credentials)"}
 
 
 def create_demo(name: str = "wholesale") -> dict:
@@ -216,6 +217,24 @@ def _candidate(pid: str, fid: int, candidate: str):
     raise ValueError("candidate must be 'generated[:<target>]', 'file:<id>', 'repair:<id>' or 'accepted:<target>'")
 
 
+def jvm_mode(pid: str, fid: int, candidate: str) -> str:
+    """Shared warm JVM only for trusted code: RebirthProof-generated candidates, approved repairs, and
+    deterministic repairs/mutants derived from generated code. Uploaded code (and anything derived from it
+    that has not been approved) runs in a new JVM process per case."""
+    if candidate == "generated" or candidate.startswith("generated:"):
+        return "shared"
+    if candidate.startswith("accepted:"):
+        a = db.q1("SELECT candidate FROM accepted_candidates WHERE project_id = ? AND file_id = ? AND target = ?",
+                  (pid, fid, candidate[9:]))
+        return jvm_mode(pid, fid, a["candidate"]) if a and not a["candidate"].startswith("repair:") else "shared" if a else "per-case"
+    if candidate.startswith("repair:"):
+        r = db.q1("SELECT status, base_candidate FROM repairs WHERE id = ? AND project_id = ?", (int(candidate[7:]), pid))
+        if r and r["status"] == "accepted":
+            return "shared"
+        return jvm_mode(pid, fid, r["base_candidate"]) if r else "per-case"
+    return "per-case"
+
+
 def config_hash(adapter) -> str:
     """Everything (besides sources) that can change a verification result."""
     cfg = {"generator": twin.GENERATOR_VERSION, "translator": adapter.translator_version, "target": adapter.id,
@@ -235,11 +254,12 @@ def _execute(pid: str, fid: int, candidate: str, cases: list[dict]):
         raise RuntimeError("GnuCOBOL compile failed: " + orig["compile"]["stderr"][:1500])
     for c in orig["cases"]:
         c["stdout"] = adapter.normalize_output(c["stdout"])
-    cand = adapter.execute(code, slim, trusted=trusted)
+    mode = jvm_mode(pid, fid, candidate)
+    cand = adapter.execute(code, slim, trusted=trusted, jvm_mode=mode)
     if cand.get("compile") and cand["compile"]["exit_code"] != 0:
         raise RuntimeError(f"{adapter.name} compile failed: " + cand["compile"]["stderr"][:1500])
     evidence = {"target": adapter.id, "source_sha256": f["sha256"], "candidate_sha256": sha(code),
-                "config_hash": config_hash(adapter), "candidate_label": label,
+                "config_hash": config_hash(adapter), "candidate_label": label, "jvm_mode": mode if adapter.id == "java" else None,
                 "toolchain": {"original": orig.get("toolchain"), "candidate": cand.get("toolchain"),
                               "translator_version": adapter.translator_version,
                               "cobol_image_id": orig.get("image_id"), "candidate_image_id": cand.get("image_id")}}
@@ -410,7 +430,7 @@ def run_benchmark(pid: str, fid: int, target_ids: list[str], repeats: int, seed:
         for _ in range(repeats):
             roundtrip = sandbox.container_roundtrip_ms("cobol" if adapter is None else adapter.worker_kind)
             res = (sandbox.run_batch("cobol", code, cases, trusted=trusted) if adapter is None
-                   else adapter.execute(code, cases, trusted=trusted))
+                   else adapter.execute(code, cases, trusted=trusted, jvm_mode="shared"))
             lat = [c["duration_ms"] for c in res["cases"]]
             warm = lat[JAVA_WARMUP_CASES:] if name == "java" else lat
             comp = res.get("compile")
