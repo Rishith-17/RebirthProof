@@ -22,12 +22,9 @@ ASSIGN = re.compile(r"(?:\bTO|\bCOMPUTE|\bGIVING)\s+([A-Z0-9][A-Z0-9-]*)")
 
 
 def _latest_behavioural(pid, fid, label, sha):
-    best = None
-    for r in db.q("SELECT id, kind, result, candidate_sha256 FROM runs WHERE project_id = ? AND cobol_file_id = ? AND"
-                  " kind IN ('hunt', 'differential') AND candidate = ? ORDER BY id DESC", (pid, fid, label)):
-        if r["candidate_sha256"] == sha:
-            best = r
-            break
+    """Latest hunt/differential run for this exact candidate content (any label, e.g. a release of the same code)."""
+    best = db.q1("SELECT id, kind, result, candidate_sha256 FROM runs WHERE project_id = ? AND cobol_file_id = ? AND"
+                 " kind IN ('hunt', 'differential') AND candidate_sha256 = ? ORDER BY id DESC LIMIT 1", (pid, fid, sha))
     return (best["id"], best["kind"], json.loads(best["result"])) if best else (None, None, None)
 
 

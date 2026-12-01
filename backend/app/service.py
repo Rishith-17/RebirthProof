@@ -36,6 +36,9 @@ def create_project(name: str, files: list[tuple[str, str]], trusted: bool = Fals
             write_within(base, rel, text)
             c.execute("INSERT INTO files (project_id, path, sha256, size, language) VALUES (?,?,?,?,?)",
                       (pid, rel, sha(text), len(text.encode("utf-8")), detect_language(rel, text)))
+    from . import history
+    for rel, text in files:
+        history.record_version(pid, None, "source", rel, text, {"trusted": trusted})
     analyze(pid)
     return pid
 
@@ -47,7 +50,8 @@ def create_from_upload(name: str, filename: str, data: bytes) -> dict:
 
 
 DEMOS = {"wholesale": "Wholesale billing demo (bundled)", "payroll": "Payroll policy demo (bundled)",
-         "security": "Security fixtures (bundled, synthetic credentials)"}
+         "security": "Security fixtures (bundled, synthetic credentials)",
+         "inventory": "Inventory control demo (bundled)"}
 
 
 def create_demo(name: str = "wholesale") -> dict:
@@ -172,6 +176,8 @@ def convert(pid: str, fid: int, target: str = "python") -> dict:
     meta = {"target": target, "source_sha256": f["sha256"], "translator_version": res["translator_version"],
             "entry": res["entry"]}
     aid = save_artifact(pid, fid, target, res["filename"], res["code"], meta)
+    from . import history
+    history.record_version(pid, fid, f"candidate:{target}", f"generated:{res['filename']}", res["code"], meta)
     mid = save_artifact(pid, fid, "mapping", res["filename"] + ".map.json", json.dumps(res["mapping"]), meta)
     return {"artifact_id": aid, "mapping_artifact_id": mid, "name": res["filename"], "code": res["code"],
             "mapping": res["mapping"], "source": f["text"], "translator_version": res["translator_version"],
@@ -207,6 +213,14 @@ def _candidate(pid: str, fid: int, candidate: str):
         if not r:
             raise NotFound("repair not found")
         return targets.get(r["target"]), r["code"], f"repair:{r['id']}"
+    if candidate.startswith("release:"):  # immutable released artifact (exact content restored from versions)
+        r = db.q1("SELECT * FROM releases WHERE id = ? AND project_id = ?", (int(candidate[8:]), pid))
+        if not r:
+            raise NotFound("release not found")
+        v = db.q1("SELECT content, sha256 FROM versions WHERE id = ?", (r["version_id"],))
+        if not v or sha(v["content"]) != r["candidate_sha256"]:
+            raise RuntimeError("released artifact failed its integrity check")
+        return targets.get(r["target"]), v["content"], f"release:{r['id']}"
     if candidate.startswith("accepted:"):
         target = candidate[9:]
         a = db.q1("SELECT * FROM accepted_candidates WHERE project_id = ? AND file_id = ? AND target = ?",
@@ -223,6 +237,9 @@ def jvm_mode(pid: str, fid: int, candidate: str) -> str:
     that has not been approved) runs in a new JVM process per case."""
     if candidate == "generated" or candidate.startswith("generated:"):
         return "shared"
+    if candidate.startswith("release:"):
+        r = db.q1("SELECT manifest FROM releases WHERE id = ? AND project_id = ?", (int(candidate[8:]), pid))
+        return "shared" if r and json.loads(r["manifest"]).get("jvm_trusted") else "per-case"
     if candidate.startswith("accepted:"):
         a = db.q1("SELECT candidate FROM accepted_candidates WHERE project_id = ? AND file_id = ? AND target = ?",
                   (pid, fid, candidate[9:]))
@@ -323,12 +340,17 @@ def run_differential(pid: str, fid: int, candidate: str, seed: int, random_cases
 
 
 def _save_run(pid, kind, fid, label, seed, summary, result, ev) -> int:
+    from . import history
     with db.tx() as c:
-        return c.execute(
+        rid = c.execute(
             "INSERT INTO runs (project_id, kind, cobol_file_id, candidate, seed, summary, result, created_at, target,"
             " toolchain, source_sha256, candidate_sha256, config_hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (pid, kind, fid, label, seed, db.dumps(summary), db.dumps(result), db.now(), ev["target"],
              db.dumps(ev["toolchain"]), ev["source_sha256"], ev["candidate_sha256"], ev["config_hash"])).lastrowid
+    history.audit(pid, f"run.{kind}", f"run:{rid}", "system", {"candidate": label, "candidate_sha256": ev["candidate_sha256"],
+                                                                "config_hash": ev["config_hash"],
+                                                                "verdict": summary.get("verdict", summary.get("match"))})
+    return rid
 
 
 def _staleness(pid: str, r: dict) -> list[str]:

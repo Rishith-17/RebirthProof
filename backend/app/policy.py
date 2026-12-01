@@ -125,6 +125,12 @@ def check(policy: dict, cases: list[dict], outputs: list[str]) -> dict:
 
 
 def _policy_file(pid: str, fid: int | None):
+    """Latest APPROVED registered policy version (Policy Manager) if any; otherwise the project's policy file."""
+    from .policymgr import active
+    v = active(pid)
+    if v:
+        return {"path": f"policy-registry:{v['policy_id']}@v{v['version']}", "sha256": v["sha256"], "text": v["content"],
+                "version": v["version"], "policy_version_id": v["id"]}
     files = [f for f in service.get_project(pid)["files"] if f["path"].endswith(".json")]
     if not files:
         raise ValueError("project has no approved policy (.json) file")
@@ -147,6 +153,7 @@ def run(pid: str, fid: int, candidates: list[str], seed: int = 20261130) -> dict
     o_out = [c["stdout"] for c in orig["cases"]]
     o_res = check(policy, cases, o_out)
     report = {"policy_id": policy["policy_id"], "policy_sha256": pf["sha256"], "policy_file": pf["path"],
+              "policy_version": pf.get("version"),
               "cases": len(cases), "case_set_sha256": gen.get("case_set_sha256"),
               "original": {"source_sha256": f["sha256"], "results": o_res}, "candidates": []}
     for cand in candidates:
@@ -213,6 +220,9 @@ def approve_change(pid: str, assertion_id: str, candidate_sha: str, approver: st
                         " created_at) VALUES (?,?,?,?,?,?,?,?)",
                         (pid, approval_subject(assertion_id, candidate_sha), candidate_sha, "approve", approver[:120],
                          role, note[:2000], db.now())).lastrowid
+    from . import history
+    history.audit(pid, "policy.intentional-change-approved", approval_subject(assertion_id, candidate_sha), approver,
+                  {"role": role, "note": note[:300]})
     return {"approval_id": aid}
 
 

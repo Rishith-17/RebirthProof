@@ -25,6 +25,8 @@ MODES = {
     "quick": {"budget_s": 300, "label": "Quick Investigation",
               "coverage": "seeded SAMPLE of the boundary/invalid case set (default 150 cases), dependency graph, "
                           "security scan, rule coverage. No symbolic check, no mutation testing. NOT complete verification."},
+    "replay": {"budget_s": 1800, "label": "Time Machine replay",
+               "coverage": "chronological replay of one historical dataset against GnuCOBOL and the candidate"},
     "full": {"budget_s": 3600, "label": "Full Verification",
              "coverage": "full bug hunt (boundary + Hypothesis + precision + invalid + random), bounded Z3 check, 30-mutant "
                          "mutation testing, adaptive survivor investigation, rule coverage, security scan, Proof Passport."},
@@ -108,7 +110,7 @@ def _run(ctx: JobCtx, pid: str, kind: str, params: dict):
         c.execute("UPDATE jobs SET status = 'running', started_at = ? WHERE id = ?", (db.now(), ctx.id))
     try:
         ctx.check()
-        result = (quick if kind == "quick" else full)(ctx, pid, params)
+        result = {"quick": quick, "full": full, "replay": replay_job}[kind](ctx, pid, params)
         status, err = "succeeded", None
     except Cancelled as e:
         result, status, err = None, "cancelled", str(e)
@@ -223,3 +225,12 @@ def full(ctx: JobCtx, pid: str, p: dict) -> dict:
             "complete_verification": "within the stated coverage only; see the passport's unresolved risks",
             "hunt": h, "symbolic": v, "mutation": {k: m[k] for k in ("counts", "mutation_score", "suite_cases")},
             "adaptive": a, "security": s, "rule_states": g, "passport": pp}
+
+
+
+def replay_job(ctx: JobCtx, pid: str, p: dict) -> dict:
+    from . import timemachine
+    r = timemachine.replay(pid, p["file_id"], p.get("candidate", "generated:python"), p["dataset_id"], p["domain"],
+                           p.get("opening_dataset_id"), progress=lambda fr, msg: ctx.progress(fr, msg))
+    ctx.progress(1.0, "replay done", {"step": "replay", "ms": 0})
+    return {"mode": "replay", "replay_id": r["replay_id"], "cached": r["cached"], "summary": r["summary"]}

@@ -9,8 +9,9 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import (adaptive, agent, ai, apigen, ask, config, enterprise, formal, ghost, hunt, jobs, knowledge, mutation,
-               passport, planner, policy, repair, sandbox, security, service, targets)
+from . import (adaptive, agent, ai, apigen, ask, config, datamig, enterprise, formal, ghost, guardian, history, hunt,
+               impact, jobs, knowledge, mutation, passport, planner, policy, policymgr, repair, sandbox, security, service,
+               targets, timemachine)
 from .cobol.lexer import UnsupportedSyntax
 from .targets.recommend import recommend
 from .uploads import UploadError
@@ -437,9 +438,248 @@ def job_get(jid: int):
 def job_cancel(jid: int):
     return jobs.cancel(jid)
 
-
 @app.get("/api/ai/status")
 def ai_status():
+    return ai.live_status()
+
+
+# ---- Phase 4: business intelligence and migration management --------------------------------------
+@app.exception_handler(guardian.Blocked)
+async def _blocked(_, e: guardian.Blocked):
+    return JSONResponse({"detail": str(e), "gates": e.gates}, status_code=409)
+
+
+@app.exception_handler(PermissionError)
+async def _perm(_, e):
+    return JSONResponse({"detail": str(e)}, status_code=403)
+
+
+@app.exception_handler(datamig.DataError)
+async def _data(_, e):
+    return JSONResponse({"detail": str(e)}, status_code=422)
+
+
+@app.post("/api/demo/inventory")
+def demo_inventory():
+    return service.create_demo("inventory")
+
+
+@app.post("/api/projects/{pid}/datasets")
+async def dataset_upload(pid: str, file: UploadFile = File(...)):
+    data = await file.read(datamig.MAX_DATASET_BYTES + 1)
+    return datamig.register(_pid(pid), file.filename or "dataset", data)
+
+
+@app.post("/api/projects/{pid}/datasets/demo")
+def dataset_demo(pid: str):
+    return datamig.load_demo(_pid(pid))
+
+
+@app.get("/api/projects/{pid}/datasets")
+def dataset_list(pid: str):
+    return datamig.list_datasets(_pid(pid))
+
+
+@app.get("/api/projects/{pid}/datasets/{did}/inspect")
+def dataset_inspect(pid: str, did: int):
+    return datamig.inspect(_pid(pid), did)
+
+
+class MigrationReq(BaseModel):
+    dataset_id: int
+    table: str | None = Field(None, max_length=64)
+    mapping: dict
+    max_reject_ratio: float = Field(0.1, ge=0, le=1)
+
+
+@app.get("/api/datamig/demo-mapping")
+def demo_mapping():
+    return datamig.DEMO_MAPPING
+
+
+@app.post("/api/projects/{pid}/migrations/preview")
+def migration_preview(pid: str, body: MigrationReq):
+    return datamig.preview(_pid(pid), body.dataset_id, body.mapping, body.table)
+
+
+@app.post("/api/projects/{pid}/migrations")
+def migration_run(pid: str, body: MigrationReq):
+    return datamig.execute(_pid(pid), body.dataset_id, body.mapping, body.table, body.max_reject_ratio)
+
+
+class ReconcileReq(BaseModel):
+    external_dataset_id: int | None = None
+    external_mapping: dict | None = None
+
+
+@app.post("/api/projects/{pid}/migrations/{mid}/reconcile")
+def migration_reconcile(pid: str, mid: int, body: ReconcileReq):
+    return datamig.reconcile(_pid(pid), mid, body.external_dataset_id, body.external_mapping)
+
+
+@app.get("/api/projects/{pid}/migrations/{mid}/download")
+def migration_download(pid: str, mid: int, what: str = Query("migrated", pattern=r"^(migrated|rejected)$")):
+    name, text = datamig.export_csv(_pid(pid), mid, what)
+    return PlainTextResponse(text, media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+class ReplayReq(CandReq):
+    dataset_id: int
+    domain: str = Field(pattern=r"^(billing|payroll|inventory)$")
+    opening_dataset_id: int | None = None
+
+
+@app.post("/api/projects/{pid}/replays")
+def replay_submit(pid: str, body: ReplayReq):
+    return jobs.submit(_pid(pid), "replay", body.model_dump())
+
+
+@app.get("/api/projects/{pid}/replays")
+def replay_list(pid: str):
+    return timemachine.list_replays(_pid(pid))
+
+
+@app.get("/api/projects/{pid}/replays/{rid}")
+def replay_get(pid: str, rid: int):
+    return timemachine.get(_pid(pid), rid)
+
+
+class ImpactReq(BaseModel):
+    monthly_volume: int | None = Field(None, ge=0, le=10 ** 9)
+    rate_source: str | None = Field(None, pattern=r"^(observed-replay|user)$")
+    user_rate: str | None = Field(None, max_length=20)
+    assumption: str | None = Field(None, max_length=500)
+
+
+@app.post("/api/projects/{pid}/replays/{rid}/impact")
+def replay_impact(pid: str, rid: int, body: ImpactReq):
+    return impact.simulate(_pid(pid), rid, body.monthly_volume, body.rate_source, body.user_rate, body.assumption)
+
+
+class PolicyRegister(BaseModel):
+    content: str = Field(min_length=2, max_length=100_000)
+    author: str = Field(min_length=1, max_length=120)
+    note: str = Field("", max_length=2000)
+
+
+@app.post("/api/projects/{pid}/policies")
+def policy_register(pid: str, body: PolicyRegister):
+    return policymgr.register(_pid(pid), body.content, body.author, body.note)
+
+
+@app.get("/api/projects/{pid}/policies")
+def policy_versions(pid: str):
+    return policymgr.list_versions(_pid(pid))
+
+
+class PolicyTransition(BaseModel):
+    action: str = Field(pattern=r"^(submit|approve|reject)$")
+    actor: str = Field(min_length=1, max_length=120)
+    role: str = Field(max_length=60)
+    note: str = Field("", max_length=2000)
+
+
+@app.post("/api/projects/{pid}/policies/{pol}/{version}")
+def policy_transition(pid: str, pol: str, version: int, body: PolicyTransition):
+    return policymgr.transition(_pid(pid), pol, version, body.action, body.actor, body.role, body.note)
+
+
+@app.get("/api/projects/{pid}/policies/{pol}/compare")
+def policy_compare(pid: str, pol: str, a: int, b: int):
+    return policymgr.compare(_pid(pid), pol, a, b)
+
+
+@app.post("/api/projects/{pid}/policies/demo")
+def policy_demo(pid: str):
+    return policymgr.register_demo(_pid(pid))
+
+
+@app.get("/api/projects/{pid}/gates")
+def gates_eval(pid: str, file_id: int, candidate: str = Query(max_length=60)):
+    return guardian.evaluate(_pid(pid), file_id, candidate)
+
+
+@app.get("/api/projects/{pid}/gates/config")
+def gates_config(pid: str):
+    return guardian.get_config(_pid(pid))
+
+
+class GateConfig(BaseModel):
+    config: dict
+    actor: str = Field(min_length=1, max_length=120)
+
+
+@app.put("/api/projects/{pid}/gates/config")
+def gates_config_set(pid: str, body: GateConfig):
+    return guardian.set_config(_pid(pid), body.config, body.actor)
+
+
+class WaiverReq(CandReq):
+    gate: str = Field(max_length=40)
+    reason: str = Field(min_length=10, max_length=2000)
+    approver: str = Field(min_length=1, max_length=120)
+    role: str = Field(max_length=60)
+    expires_in_days: int | None = Field(None, ge=1, le=365)
+
+
+@app.post("/api/projects/{pid}/gates/waive")
+def gates_waive(pid: str, body: WaiverReq):
+    return guardian.waive(_pid(pid), body.file_id, body.candidate, body.gate, body.reason, body.approver, body.role,
+                          body.expires_in_days)
+
+
+class ReleaseApproval(CandReq):
+    approver: str = Field(min_length=1, max_length=120)
+    role: str = Field(max_length=60)
+    note: str = Field("", max_length=2000)
+
+
+@app.post("/api/projects/{pid}/releases/approve")
+def release_approve(pid: str, body: ReleaseApproval):
+    return guardian.approve_release(_pid(pid), body.file_id, body.candidate, body.approver, body.role, body.note)
+
+
+class ReleaseReq(CandReq):
+    actor: str = Field(min_length=1, max_length=120)
+
+
+@app.post("/api/projects/{pid}/releases")
+def release_create(pid: str, body: ReleaseReq):
+    return guardian.release(_pid(pid), body.file_id, body.candidate, body.actor)
+
+
+@app.get("/api/projects/{pid}/releases")
+def release_list(pid: str):
+    return guardian.list_releases(_pid(pid))
+
+
+@app.get("/api/projects/{pid}/releases/{rid}")
+def release_get(pid: str, rid: int):
+    return guardian.get_release(_pid(pid), rid)
+
+
+class RollbackReq(BaseModel):
+    actor: str = Field(min_length=1, max_length=120)
+
+
+@app.post("/api/projects/{pid}/releases/{rid}/rollback")
+def release_rollback(pid: str, rid: int, body: RollbackReq):
+    return guardian.rollback(_pid(pid), rid, body.actor)
+
+
+@app.get("/api/projects/{pid}/history/versions")
+def history_versions(pid: str, kind: str | None = Query(None, max_length=40)):
+    return history.list_versions(_pid(pid), kind)
+
+
+@app.get("/api/projects/{pid}/history/compare")
+def history_compare(pid: str, a: int, b: int):
+    return history.compare(_pid(pid), a, b)
+
+
+@app.get("/api/projects/{pid}/history/audit")
+def history_audit(pid: str):
+    return {"events": history.events(_pid(pid)), "chain": history.verify_chain(pid)}
     return ai.live_status()
 
 

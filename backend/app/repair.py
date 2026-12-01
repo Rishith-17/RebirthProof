@@ -117,6 +117,8 @@ def _attempt(pid, fid, adapter, base, code, code_sha, m, n, method, cases, sampl
         status = "failed"
     with db.tx() as c:
         c.execute("UPDATE repairs SET status = ?, evidence = ? WHERE id = ?", (status, db.dumps(ev), rid))
+    from . import history
+    history.record_version(pid, fid, "patch", f"repair:{rid}", patch, {"status": status, "method": method})
     return {"repair_id": rid, "attempt": n, "method": method, "status": status, "patch": patch, "evidence": ev}
 
 
@@ -156,6 +158,8 @@ def decide(pid: str, rid: int, decision: str, approver: str, role: str, note: st
         if decision == "approve":
             c.execute("INSERT OR REPLACE INTO accepted_candidates VALUES (?,?,?,?,?,?,?)",
                       (pid, r["file_id"], r["target"], f"repair:{rid}", r["code_sha256"], aid, db.now()))
+    from . import history
+    history.audit(pid, f"repair.{decision}", f"repair:{rid}", approver, {"role": role, "sha256": r["code_sha256"]})
     return get(pid, rid)
 
 

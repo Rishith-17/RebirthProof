@@ -16,6 +16,8 @@ Verification (Phase 2): bug hunting, bounded Z3 equivalence checks, self-healing
 
 Enterprise intelligence (Phase 3): dependency map, Ask Your Legacy, generated docs, modernization planner, security autopsy, API playground, generated app, adaptive tests and background jobs. See [docs/ENTERPRISE.md](docs/ENTERPRISE.md) and the **Enterprise** tab.
 
+Business intelligence (Phase 4): CSV/SQLite data migration with exact reconciliation, inventory demo, Time Machine replay, financial impact, policy manager, deployment gates, history and rollback. See [docs/BUSINESS.md](docs/BUSINESS.md) and the **Business** tab.
+
 Demo: click **Load demo**, or upload a ZIP of `samples/wholesale`. Then open **Digital Twin**, pick the candidate `faulty_migration_whlbill.py` and click **Run differential**.
 
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) and [docs/COBOL_SUBSET.md](docs/COBOL_SUBSET.md).

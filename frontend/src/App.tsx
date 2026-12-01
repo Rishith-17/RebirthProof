@@ -2,9 +2,10 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, Diff, Domain, ExecResult, Field, Mapping, Project, Rule, Target } from "./api";
 import Verification from "./Verification";
 import Enterprise from "./Enterprise";
+import Business from "./Business";
 
 type Health = { execution: { isolated: boolean; mode: string }; mode: string };
-const TABS = ["Autopsy", "Business DNA", "Conversion", "Digital Twin", "Verification", "Enterprise", "Runs"] as const;
+const TABS = ["Autopsy", "Business DNA", "Conversion", "Digital Twin", "Verification", "Enterprise", "Business", "Runs"] as const;
 type Tab = (typeof TABS)[number];
 
 const btn = "rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50";
@@ -67,6 +68,9 @@ export default function App() {
               <button type="button" className={btn + " bg-slate-600 hover:bg-slate-500"} disabled={busy}
                 onClick={() => run(async () => { const r = await api.post<{ project_id: string }>("/api/demo/security"); await refresh(); await open(r.project_id); })}>
                 Security demo</button>
+              <button type="button" className={btn + " bg-slate-600 hover:bg-slate-500"} disabled={busy}
+                onClick={() => run(async () => { const r = await api.post<{ project_id: string }>("/api/demo/inventory"); await refresh(); await open(r.project_id); })}>
+                Inventory demo</button>
             </div>
           </form>
           <div className={card}>
@@ -95,6 +99,7 @@ export default function App() {
             {tab === "Digital Twin" && <Twin p={project} run={run} />}
             {tab === "Verification" && <Verification key={project.id} p={project} run={run} />}
             {tab === "Enterprise" && <Enterprise key={project.id} p={project} run={run} />}
+            {tab === "Business" && <Business key={project.id} p={project} run={run} />}
             {tab === "Runs" && <Runs p={project} />}
           </>}
         </main>

@@ -127,6 +127,7 @@ def build(pid: str, fid: int, candidate: str) -> dict:
             "candidate": next((c for c in pol["candidates"] if c["candidate_sha256"] == csha), None)},
         "repairs": repairs, "approvals": approvals,
         **_phase3(pid, fid, f, csha),
+        **_phase4(pid, fid, candidate, csha),
         "unsupported_constructs": {"target_specific": unsupported_constructs, "subset": "docs/COBOL_SUBSET.md"},
         "freshness": {"differential_stale_reasons": fresh.get("differential"), "symbolic_fresh": symbolic and symbolic["fresh"]},
         "unresolved_risks": risks,
@@ -174,6 +175,41 @@ def _phase3(pid, fid, f, csha) -> dict:
                                   "mutants": [{k: m.get(k) for k in ("id", "description", "line", "classification")}
                                               for m in ad["mutants"]]},
         "documentation": docs,
+    }
+
+
+def _phase4(pid, fid, candidate, csha) -> dict:
+    """Phase 4 evidence: data reconciliation, historical replay, business impact, policy versions, release gates."""
+    from . import datamig, guardian, history, impact, policymgr, timemachine
+    rec = datamig.latest_reconciliation(pid)
+    reps = [r for r in timemachine.list_replays(pid) if r["candidate_sha256"] == csha and r["file_id"] == fid]
+    replay, imp = None, None
+    if reps:
+        full = timemachine.get(pid, reps[0]["id"])
+        replay = {"replay_id": reps[0]["id"], "summary": full["summary"], "monthly": full["monthly"],
+                  "evidence": full["evidence"], "stale": full["stale"], "stale_reasons": full["stale_reasons"],
+                  "discrepancies": [t for t in full["transactions"] if not t["match"]][:200]}
+        im = impact.simulate(pid, reps[0]["id"])
+        imp = {"observed": im["observed"], "priorities": im["priorities"], "projection": None,
+               "note": "only observed totals are recorded in the passport; projections are hypothetical and excluded"}
+    gates = guardian.evaluate(pid, fid, candidate)
+    releases = [guardian.get_release(pid, r["id"]) for r in guardian.list_releases(pid)
+                if r["candidate_sha256"] == csha and r["file_id"] == fid]
+    return {
+        "data_reconciliation": rec and {k: rec[k] for k in ("migration_id", "status", "counts", "money", "target_sha256",
+                                                            "target_modified_since_migration")},
+        "historical_replay": replay,
+        "business_impact": imp,
+        "policy_versions": [{k: v[k] for k in ("policy_id", "version", "sha256", "status", "author", "approvals")}
+                            for v in policymgr.list_versions(pid)],
+        "release_gates": {"ready": gates["ready"], "auth_mode": gates["auth_mode"], "blocking": gates["blocking"],
+                          "gates": [{k: g[k] for k in ("gate", "status", "required", "verified", "detail", "waiver")}
+                                    for g in gates["gates"]],
+                          "note": gates["note"]},
+        "releases": [{"id": r["id"], "kind": r["kind"], "rollback_of": r["rollback_of"], "active": r["active"],
+                      "manifest_sha256": r["manifest_sha256"], "integrity": r["integrity"],
+                      "created_at": r["created_at"]} for r in releases],
+        "audit_chain": history.verify_chain(pid),
     }
 
 
@@ -241,6 +277,22 @@ def render(p: dict) -> str:
               f"{ad['regression_cases']} regression case(s) added"]
     if p.get("documentation"):
         L += ["", "## Generated documentation"] + [f"- {d['kind']}: fresh {d['fresh']}" for d in p["documentation"]]
+    rec = p.get("data_reconciliation")
+    L += ["", "## Data reconciliation"]
+    L += [f"- migration {rec['migration_id']}: {rec['status']} {rec['counts']}; money {rec['money']}"] if rec else ["- none"]
+    rp = p.get("historical_replay")
+    L += ["", "## Historical replay"]
+    L += [f"- replay {rp['replay_id']}: {rp['summary']['transactions']} transactions, {rp['summary']['discrepancies']} "
+          f"discrepancies, net {rp['summary']['money_key']} difference {rp['summary']['net_money_difference']} "
+          f"(dataset {rp['summary']['dataset']['name']}{', SYNTHETIC' if rp['summary']['dataset']['synthetic'] else ''}; "
+          f"stale {rp['stale']})"] if rp else ["- none"]
+    rg = p.get("release_gates")
+    if rg:
+        L += ["", f"## Release gates (ready: {rg['ready']}; {rg['auth_mode']})"]
+        L += [f"- {g['gate']}: {g['status']}{' (verified)' if g['verified'] else ''} - {g['detail']}" for g in rg["gates"]]
+    if p.get("releases"):
+        L += ["", "## Releases"] + [f"- release {r['id']} ({r['kind']}{', rollback of ' + str(r['rollback_of']) if r['rollback_of'] else ''})"
+                                     f" active {r['active']} integrity {r['integrity']}" for r in p["releases"]]
     L += ["", "## Unresolved risks"] + [f"- {r}" for r in p["unresolved_risks"]]
     L += ["", "## Reproduce"] + [f"- `{v}`" for k, v in p["reproduction"].items() if isinstance(v, str) and k.startswith(("verify", "rerun"))]
     return "\n".join(L) + "\n"

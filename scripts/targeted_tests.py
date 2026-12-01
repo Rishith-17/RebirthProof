@@ -37,6 +37,8 @@ MAP = [  # (path prefix, test modules)
     ("scripts/verify_passport.py", ["test_phase2_flows.py"]),
     *[(f"backend/app/{m}.py", ["test_phase3.py"]) for m in ("depgraph", "enterprise", "ask", "knowledge", "planner",
                                                            "security", "apigen", "adaptive", "jobs", "agent")],
+    *[(f"backend/app/{m}.py", ["test_phase4.py"]) for m in ("datamig", "timemachine", "impact", "policymgr", "guardian",
+                                                           "history")],
     ("backend/app/", ["test_acceptance.py", "test_targets.py"]),
     ("worker/", ["test_security.py", "test_semantics_gnucobol.py", "test_targets.py"]),
     ("samples/", ["test_acceptance.py", "test_targets.py"]),
