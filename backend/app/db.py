@@ -60,7 +60,37 @@ def _migrate(conn: sqlite3.Connection):
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
     conn.execute("CREATE TABLE IF NOT EXISTS benchmarks (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL,"
                  " file_id INTEGER NOT NULL, config_hash TEXT NOT NULL, result TEXT NOT NULL, created_at REAL NOT NULL)")
+    conn.executescript(PHASE2_SCHEMA)
     conn.commit()
+
+
+PHASE2_SCHEMA = """
+CREATE TABLE IF NOT EXISTS verifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, file_id INTEGER NOT NULL, candidate TEXT NOT NULL,
+  target TEXT NOT NULL, status TEXT NOT NULL, source_sha256 TEXT NOT NULL, candidate_sha256 TEXT NOT NULL,
+  config_hash TEXT NOT NULL, cache_key TEXT NOT NULL, result TEXT NOT NULL, created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS repairs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, file_id INTEGER NOT NULL, base_candidate TEXT NOT NULL,
+  base_sha256 TEXT NOT NULL, target TEXT NOT NULL, attempt INTEGER NOT NULL, method TEXT NOT NULL, patch TEXT NOT NULL,
+  code TEXT NOT NULL, code_sha256 TEXT NOT NULL, status TEXT NOT NULL, evidence TEXT NOT NULL, created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS approvals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, subject TEXT NOT NULL, subject_sha256 TEXT NOT NULL,
+  decision TEXT NOT NULL, approver TEXT NOT NULL, role TEXT NOT NULL, note TEXT NOT NULL, created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS accepted_candidates (
+  project_id TEXT NOT NULL, file_id INTEGER NOT NULL, target TEXT NOT NULL, candidate TEXT NOT NULL,
+  candidate_sha256 TEXT NOT NULL, approval_id INTEGER NOT NULL, created_at REAL NOT NULL,
+  PRIMARY KEY(project_id, file_id, target));
+CREATE TABLE IF NOT EXISTS policy_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, file_id INTEGER NOT NULL, policy_sha256 TEXT NOT NULL,
+  result TEXT NOT NULL, created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS mutation_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, file_id INTEGER NOT NULL, candidate TEXT NOT NULL,
+  candidate_sha256 TEXT NOT NULL, result TEXT NOT NULL, created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS mutation_cache (key TEXT PRIMARY KEY, result TEXT NOT NULL, created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS passports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, file_id INTEGER NOT NULL, candidate TEXT NOT NULL,
+  content_sha256 TEXT NOT NULL, passport TEXT NOT NULL, report TEXT NOT NULL, created_at REAL NOT NULL);
+"""
 
 
 _conn: sqlite3.Connection | None = None

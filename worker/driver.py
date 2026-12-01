@@ -22,13 +22,15 @@ JVM = ["-Xmx256m", "-Xss8m", "-XX:+UseSerialGC", "-XX:ActiveProcessorCount=1", "
        "-XX:MaxMetaspaceSize=96m", "-XX:ReservedCodeCacheSize=48m", "-XX:CompressedClassSpaceSize=48m"]
 
 
-def _limits(cpu_s, mem_mb, nproc=32):
+def _limits(cpu_s, mem_mb, nproc=None):
+    # Process count is bounded per container by `docker run --pids-limit`. RLIMIT_NPROC is NOT used:
+    # it counts every process of uid 65534 across all containers on the shared kernel, so concurrent
+    # isolated workers starved each other (cobc could not fork and failed silently).
     def apply():
         resource.setrlimit(resource.RLIMIT_CPU, (cpu_s, cpu_s))
         if mem_mb:
             resource.setrlimit(resource.RLIMIT_AS, (mem_mb << 20, mem_mb << 20))
         resource.setrlimit(resource.RLIMIT_FSIZE, (8 << 20, 8 << 20))
-        resource.setrlimit(resource.RLIMIT_NPROC, (nproc, nproc))
     return apply
 
 
@@ -104,8 +106,9 @@ def run_java(job, cases, timeout, max_out):
     results, jvms, start = [], [], 0
     while start < len(cases):
         remaining = len(cases) - start
-        cmd = ["java", *JVM, "-cp", f"/opt/rp/harness:{WORK}/classes", "Harness", cls, case_file, str(start),
-               str(int(timeout * 1000)), str(max_out)]
+        # candidate classes are NOT on the classpath: the harness loads them per case in a fresh loader
+        cmd = ["java", *JVM, "-cp", "/opt/rp/harness", "Harness", cls, case_file, str(start),
+               str(int(timeout * 1000)), str(max_out), f"{WORK}/classes"]
         r = run(cmd, b"", 20 + remaining * (timeout + 0.5), 64 << 20, 60 + int(remaining * timeout), 0, 256)
         got = 0
         for line in r["stdout"].splitlines():
@@ -128,18 +131,40 @@ def run_java(job, cases, timeout, max_out):
 
 
 def main():
-    t0 = time.monotonic()
     with open(os.path.join(JOB_DIR, "job.json"), encoding="utf-8") as f:
         job = json.load(f)
     if job.get("noop"):  # container start/teardown measurement only
         json.dump({"kind": job["kind"], "noop": True, "compile": None, "cases": []}, sys.stdout)
         return
+    if job.get("variants"):  # several disposable programs (e.g. mutants) against the same cases
+        out = {"kind": job["kind"], "toolchain": toolchain(job["kind"]), "variants": []}
+        for v in job["variants"]:
+            work = os.path.join(WORK, "v")
+            shutil.rmtree(work, ignore_errors=True)
+            os.makedirs(work)
+            r = run_one({**job, "entry": v["entry"], "main_class": v.get("main_class")}, work)
+            r["id"] = v["id"]
+            r.pop("toolchain", None)
+            out["variants"].append(r)
+        json.dump(out, sys.stdout)
+        return
+    json.dump(run_one(job, WORK), sys.stdout)
+
+
+def run_one(job, work):
+    global WORK
+    WORK = work
+    ENV["TMPDIR"] = ENV["HOME"] = work
+    t0 = time.monotonic()
     kind, entry = job["kind"], job["entry"]
     timeout = float(job.get("case_timeout", 2))
     max_out = int(job.get("max_output", 65536))
     cpu_s, mem_mb = int(job.get("cpu_seconds", 2)), int(job.get("memory_mb", 128))
     src = os.path.join(WORK, os.path.basename(entry))
-    shutil.copyfile(os.path.join(JOB_DIR, os.path.basename(entry)), src)
+    rel = os.path.normpath(entry)
+    if rel.startswith("..") or os.path.isabs(rel):
+        raise SystemExit("bad entry")
+    shutil.copyfile(os.path.join(JOB_DIR, rel), src)
     result = {"kind": kind, "compile": None, "cases": [], "toolchain": toolchain(kind)}
     if kind == "cobol":
         exe = os.path.join(WORK, "prog")
@@ -147,8 +172,7 @@ def main():
         result["compile"] = comp
         if comp["exit_code"] != 0:
             result["driver_elapsed_ms"] = round((time.monotonic() - t0) * 1000, 2)
-            json.dump(result, sys.stdout)
-            return
+            return result
         cmd = [exe]
     elif kind == "python":
         cmd = ["python3", "-I", "-S", src]
@@ -160,8 +184,7 @@ def main():
         if comp["exit_code"] == 0 and job["cases"]:
             result["cases"], result["jvm"] = run_java(job, job["cases"], timeout, max_out)
         result["driver_elapsed_ms"] = round((time.monotonic() - t0) * 1000, 2)
-        json.dump(result, sys.stdout)
-        return
+        return result
     else:
         raise SystemExit("unknown kind")
     for case in job["cases"]:
@@ -169,7 +192,7 @@ def main():
         r["id"] = case["id"]
         result["cases"].append(r)
     result["driver_elapsed_ms"] = round((time.monotonic() - t0) * 1000, 2)
-    json.dump(result, sys.stdout)
+    return result
 
 
 if __name__ == "__main__":

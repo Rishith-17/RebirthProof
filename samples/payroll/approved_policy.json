@@ -1,0 +1,33 @@
+{
+  "policy_id": "HR-PAY-2026-03",
+  "title": "Approved weekly pay policy (synthetic, independent of the legacy code)",
+  "approved_by": "Payroll business owner (synthetic)",
+  "notes": "Assertions are written from the business policy text, not from the COBOL. Names refer to input fields and KEY=VALUE outputs with '-' replaced by '_'.",
+  "assertions": [
+    {
+      "id": "POL-OT-1",
+      "statement": "Hourly employees are paid overtime at 1.5 times the hourly rate for hours above 40.",
+      "when": "STATUS == 'OK' and IN_EMP_TYPE == 'H' and IN_HOURS > 40",
+      "expect": "OVERTIME_PAY == round2((IN_HOURS - 40) * IN_RATE * 1.5)",
+      "suggested_correction": {"literal_from": "1.2", "literal_to": "1.5"}
+    },
+    {
+      "id": "POL-REG-1",
+      "statement": "Regular pay covers at most 40 hours at the hourly rate.",
+      "when": "STATUS == 'OK' and IN_EMP_TYPE == 'H'",
+      "expect": "REGULAR_PAY == round2(min(IN_HOURS, 40) * IN_RATE)"
+    },
+    {
+      "id": "POL-NIGHT-1",
+      "statement": "Night-shift work earns a premium of 0.75 per hour worked.",
+      "when": "STATUS == 'OK' and IN_NIGHT_FLAG == 'Y'",
+      "expect": "NIGHT_PREMIUM == round2(IN_HOURS * 0.75)"
+    },
+    {
+      "id": "POL-VAL-1",
+      "statement": "Timesheets above 168 hours in a week are rejected.",
+      "when": "IN_HOURS > 168",
+      "expect": "STATUS == 'REJECTED'"
+    }
+  ]
+}

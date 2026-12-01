@@ -12,6 +12,8 @@ python scripts/targeted_tests.py --full   # complete test suite
 
 Targets: Python and Java (standalone, BigDecimal). C#, TypeScript, Go and Rust are planned. See [docs/TARGETS.md](docs/TARGETS.md).
 
+Verification (Phase 2): bug hunting, bounded Z3 equivalence checks, self-healing repairs, ghost-rule detection, legacy policy investigation, mutation testing and Proof Passports. See [docs/VERIFICATION.md](docs/VERIFICATION.md). Try the **Verification** tab with the wholesale demo or the **Payroll demo**.
+
 Demo: click **Load demo**, or upload a ZIP of `samples/wholesale`. Then open **Digital Twin**, pick the candidate `faulty_migration_whlbill.py` and click **Run differential**.
 
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) and [docs/COBOL_SUBSET.md](docs/COBOL_SUBSET.md).

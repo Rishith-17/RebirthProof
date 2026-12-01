@@ -1,67 +1,72 @@
 # RebirthProof: project status
 
-**Phase 1.5 (multi-target) is complete and was verified on 2026-11-30.** All 64 tests pass: the 47 from Phase 1 plus 17 new ones. Phase 2 has not started.
+**Phase 2 (advanced verification) is complete. The full suite passed on 2026-12-01: 87/87 tests, made up of the 64 earlier tests (unchanged) and 23 new ones.** Phase 3 has not started.
 
 ## Architecture
-- `backend/app` (FastAPI, stdlib sqlite3 in `data/rebirthproof.db`, sources in `data/projects/<id>/src`)
-  - `uploads.py`: limits (2 MB request, 1 MB/file, 20 MB ZIP total, 500 entries, ratio ≤100), traversal, symlink and encryption checks, extension allow-list (now includes `.java`)
-  - `cobol/lexer.py`, `cobol/parser.py`: fixed-format subset to a dict AST with locations; unsupported syntax is rejected with line and column ([docs/COBOL_SUBSET.md](docs/COBOL_SUBSET.md))
-  - `autopsy.py`, `rules.py`: inventory, metrics and supported-syntax report; Business DNA rules
-  - `cobol/translator.py` + `cobol/runtime.py`: Python target (v1.1.0; division now follows GnuCOBOL)
-  - `targets/`: `TargetAdapter` interface and registry (python, java; csharp, typescript, go and rust are listed as planned), `java_translator.py` + `JavaRuntime.java.txt` (BigDecimal), `recommend.py` ([docs/TARGETS.md](docs/TARGETS.md))
-  - `twin.py` + `service.py`: target-independent Digital Twin (`candidate` = `generated:<target>` or `file:<id>`), seeded cases with a recorded hash, counterexample ranking, per-run evidence and staleness checks, benchmark
-  - `sandbox.py` → `worker/`. The images are `rebirthproof-worker:1` (GnuCOBOL 3.1.2, Python 3.11) and `rebirthproof-java-worker:1` (OpenJDK 17.0.21, trusted `Harness`). Both run with the same flags: `--network none --read-only --cap-drop ALL no-new-privileges`, uid 65534, 512 MB memory, 1 CPU, 64 PIDs, tmpfs, read-only job mount, no env vars, no Docker socket. Per case, every worker enforces a 2 s wall limit and a 64 KB output cap. Python and COBOL also get a 2 s CPU limit and a 128 MB address-space limit; the JVM is bounded by `-Xmx256m` plus the container limit instead.
-  - `ai.py`: optional Bedrock; unchanged from Phase 1
-- `frontend/` (React 19, TS, Vite 7, Tailwind 4): adds a target selector (planned targets are disabled), a recommendation panel, Java candidates in the Digital Twin, a benchmark table and run evidence/staleness
-- `samples/wholesale/`: `WHLBILL.cbl`, `faulty_migration_whlbill.py`, `FaultyMigrationWhlbill.java` (both fixtures are labelled and use `> 100`)
-- `.kiro/`: steering, specs `phase1-core` and `phase1-5-multi-target`, and change-aware hooks
+- **Phase 1/1.5:** uploads, autopsy, parser, Business DNA rules, Python and Java adapters, Digital Twin, benchmark, isolated Docker workers. See [docs/TARGETS.md](docs/TARGETS.md) and [docs/COBOL_SUBSET.md](docs/COBOL_SUBSET.md).
+- **Phase 2:** [docs/VERIFICATION.md](docs/VERIFICATION.md)
+  - `app/verify/`: Z3 engine (`smt.py`, `sym.py`) with independent front-ends. `cobol_sym.py` reads the parser AST, `py_sym.py` reads the Python candidate source, and `java_sym.py` reads the Java candidate source. Results are cached and persisted by `app/formal.py`.
+  - `app/hunt.py`: bug hunt (boundary, Hypothesis, precision, invalid and random cases), outcome classes, rule attribution, minimisation
+  - `app/mutate.py` and `app/repair.py`: deterministic repair (at most 2 attempts), versioned `repair:<id>` candidates, approvals, `accepted:<target>`
+  - `app/ghost.py`: rule states with an evidence chain from rule to source to test
+  - `app/policy.py` + `samples/payroll/`: independent policy assertions and defect classification
+  - `app/mutation.py`: batched mutant execution (`sandbox.run_variants`), cache
+  - `app/passport.py` + `scripts/verify_passport.py`: Proof Passport and standalone verifier
+- **Frontend:** a new **Verification** tab with 7 panels and a **Payroll demo** button
+- **Hardening:**
+  - The Java harness loads each case in a fresh class loader.
+  - `image_id` is no longer cached.
+  - The driver no longer sets RLIMIT_NPROC (the per-container `--pids-limit` still applies). RLIMIT_NPROC counts processes across all containers, and it made `cobc` fail silently when workers ran in parallel.
 
 ## Commands
-- Launch: `powershell -ExecutionPolicy Bypass -File run.ps1`, then open http://127.0.0.1:8000. The script builds both worker images and the UI if they are missing.
-- Full test suite (manual, run at phase completion): `python scripts/targeted_tests.py --full`
-- Targeted tests (what the hooks run): `python scripts/targeted_tests.py`
-- Rebuild workers: `docker build -t rebirthproof-worker:1 worker` and `docker build -t rebirthproof-java-worker:1 -f worker/Dockerfile.java worker`
+- Launch: `powershell -ExecutionPolicy Bypass -File run.ps1`, then open http://127.0.0.1:8000
+- Full suite: `python scripts/targeted_tests.py --full` (about 11 minutes on this machine). Targeted tests: `python scripts/targeted_tests.py`
+- Verify a passport: `python scripts/verify_passport.py passport.json [--rerun [--symbolic]]`
+- Dependencies: `python -m pip install -r backend/requirements.txt` (adds `z3-solver`, `javalang`)
 
-## Measured verification (seed 20261130, 1001 cases, `test_full_dataset_...`)
-| Candidate vs GnuCOBOL | Cases | Mismatches |
+## Measured results (this machine, 2026-12-01; demo seed 20261130)
+**Bug hunt** (faulty Python fixture): 1212 cases (896 boundary, 186 Hypothesis, 25 precision, 5 invalid, 100 random). There were 49 behavioural mismatches and 0 errors or timeouts. The minimal counterexample is S/100/100.00/N/N, giving TOTAL 9000.00 vs 10000.00 and pointing at rule BR-012 `IN-QTY >= 100`. The run took about 122 s.
+
+**Symbolic checks** (z3 5.4.1; 37×37 paths; timeout 20 s per query):
+
+| Candidate | Result | Time |
 |---|---|---|
-| Generated Python | 1001 | 0 |
-| Generated Java | 1001 | 0 |
-| Faulty Python fixture | 1001 | 48, all at `IN-QTY=100` |
-| Faulty Java fixture | 1001 | 48, all at `IN-QTY=100` |
+| Faulty Python | SAT, IN-QTY=100, confirmed by execution | 15–25 s |
+| Faulty Java | SAT, IN-QTY=100, confirmed by execution | about 16 s |
+| Corrected Python fixture | UNSAT | about 45 s |
+| Corrected Java fixture | UNSAT | about 14 s |
+| Generated Python | UNSAT | 20–44 s |
+| Generated Java | UNSAT | 14–78 s |
 
-For both faulty fixtures, the simplest counterexample is: S, qty 100, price 100.00, tax N, freight N. COBOL gives `TOTAL=9000.00` and the fixture gives `10000.00`. Zero mismatches means the target matched on the tested inputs only.
+Solver domain: customer type, tax flag and freight flag each range over {S/P or Y/N, plus one invalid marker}. IN-QTY is any 5 digits (0..99999), and IN-UNIT-PRICE is any 7 digits (0..99999.99). Numeric input is digits only.
 
-## Semantic investigation (item 10, against real cobc 3.1.2)
-- **Uninitialised edited fields:** they display as MOVE ZERO. Five pictures were checked, and GnuCOBOL, Python and Java produce identical output.
-- **Division:** Phase 1's 40-significant-digit rule mismatched GnuCOBOL on 170 of 206 experiment cases. Both runtimes now truncate the quotient at `max(sa - sb, 0) + 38` decimals, and `+`, `-` and `*` are exact. The check covers 258 cases, including divide-by-zero (fields left unchanged), ROUNDED, and chained `/` and `*`, with 0 mismatches for Python and Java. The sample program has no division, so its results did not change.
+**Repair:** for both Python and Java, one minimal patch was found on the first attempt, changing `> 100` to `>= 100`. All 49 failing cases now match, the 1001-case regression has 0 mismatches, and the symbolic check returns UNSAT. Python took about 176 s and Java about 119 s.
 
-## Benchmark (demo program, 1001 cases × 3 repeats, measured 2026-11-30 on this machine)
-Each value is the median of the 3 runs, with min–max in brackets. The definitions are stored with each result.
+**Ghost rules** (payroll):
+- Incomplete Python migration: 16 tested, 2 missing (night-premium rules BR-012 and BR-013), 1 discovered.
+- Z3 shows two outcomes can never occur within the domain: the TRUE outcome of the digits-only NUMERIC check, and the TRUE outcome of the dead `IN-HOURS > 200` check.
+- Generated Java: all 19 rules formally verified.
 
-| Metric | COBOL | Python | Java |
-|---|---|---|---|
-| host wall per `docker run` (ms) | 9269 (8823–9319) | 20538 (18725–22320) | 3063 (3022–3171) |
-| container round trip, no-op (ms) | 673 (665–680) | 565 (547–1309) | 557 (554–568) |
-| compile (ms) | 195 (182–261) | none | 1259 (1244–1327) |
-| first case (ms) | 7.35 | 22.5 | 4.70 |
-| median case latency (ms) | 6.59 | 19.3 | 0.424 |
-| peak RSS, compile (KB) | 30464 | none | 80012 |
-| peak RSS, execution (KB) | 10144 | 10460 | 51752 |
+**Policy** (payroll, 414 cases): the original violates POL-OT-1 on 41 of its 51 applicable cases. Generated Python and Java match the original on 414/414 cases, so POL-OT-1 is classified as an **inherited legacy defect**. The proposed 1.2 → 1.5 correction stays `unresolved` until a business owner approves it, and then becomes `approved-intentional-change`.
 
-The case latencies are not like-for-like. COBOL and Python start a fresh process per case. Java runs every case inside one warm JVM and excludes the first 50 cases. Peak RSS comes from wait4.
+**Mutation** (30 mutants sampled from 43, 200-case suite):
 
-## Unsupported constructs
-- Everything listed in docs/COBOL_SUBSET.md is still rejected with a line and column.
-- Java additionally rejects `**` whose exponent is not a non-negative integer literal. Python supports it.
+| Target | Killed | Survived | Invalid / timed out | Score | Run time |
+|---|---|---|---|---|---|
+| Generated Python | 29 | 1 (constant 500 → 501) | 0 / 0 | 0.9667 | 163 s, one container (cached rerun 4.9 s) |
+| Generated Java | 29 | 1 (`<` → `<=`) | 0 / 0 | 0.9667 | 191 s (cached rerun 6.3 s) |
 
-## Known limits and blockers
-- Java has no per-case CPU or address-space rlimit. It is bounded by the 2 s wall time, `-Xmx256m` and the container memory limit.
-- Non-ASCII stdin is handled consistently but has not been compared against GnuCOBOL.
-- The Bedrock and Strands paths are still tested only with a test double, because no credentials are configured.
-- `image_id` is cached for the lifetime of the server process. After rebuilding a worker, restart the server so the staleness checks see the new image.
+Both survivors point to an untested boundary near 500.
+
+**Proof Passport** (approved Java repair): the verifier passed every check. Hashes match, the 1001/1001 recorded outputs reproduce, and the symbolic UNSAT reproduces.
+
+## Limitations and blockers
+- **Symbolic engine scope:** it covers only the subset in docs/VERIFICATION.md. Division, exponentiation, loops, negative values and high-order truncation return UNSUPPORTED. Hand-written candidates must stay within the interpretable Python/Java subset, otherwise they are UNSUPPORTED. UNSAT holds only for the declared domain.
+- **Heuristic source mapping:** for uploaded candidates it is literal matching and is labelled as heuristic. The `missing` state is an inference from mismatches plus absent literals.
+- **Equivalent mutants:** survivors are not checked for equivalence automatically.
+- **Java shared JVM:** JVM-wide state (system properties, Locale, threads) is not reset between cases.
+- **Bedrock / Strands:** **live integration is unverified**, because no model ID or AWS credentials are configured. The repair fallback and the explanations are tested only with test doubles.
+- **Benchmark:** the Phase 1.5 methodology is unchanged. Warm-JVM and cold-process per-case latencies are labelled as not comparable.
 
 ## Remaining tasks (later phases, not started)
-- C#, TypeScript, Go and Rust targets; Spring Boot or other framework packaging (the extension point is `run(...)`)
-- Broader COBOL coverage: COPY, OCCURS, REDEFINES, files, COMP-3, SIZE ERROR
-- AI-assisted suggestions for unsupported constructs; auth; CI; containerised backend
+- More targets (C#, TypeScript, Go, Rust), framework packaging, broader COBOL (COPY, OCCURS, files, COMP-3), symbolic division and loops, premium UI, auth, CI

@@ -27,9 +27,11 @@ class IsolationUnavailable(RuntimeError):
 IMAGES = {"cobol": config.WORKER_IMAGE, "python": config.WORKER_IMAGE, "java": config.JAVA_WORKER_IMAGE}
 
 
-@functools.lru_cache(maxsize=8)
 def image_id(image: str) -> str | None:
-    """Docker image id (content hash) or None when Docker/image is unavailable."""
+    """Docker image id (content hash) or None when Docker/image is unavailable.
+
+    Deliberately NOT cached: a rebuilt worker must immediately change evidence config hashes,
+    otherwise stale verification results could be reported as fresh (Phase 2 hardening)."""
     if not shutil.which("docker"):
         return None
     try:
@@ -99,6 +101,42 @@ def run_batch(kind: str, code: str, cases: list[dict], trusted: bool = False, ma
             res["isolation"] = "local-trusted-sample"
         else:
             raise IsolationUnavailable("isolated worker unavailable; only bundled trusted samples may execute")
+        return res
+    finally:
+        shutil.rmtree(job_dir, ignore_errors=True)
+
+
+def run_variants(kind: str, variants: list[dict], cases: list[dict]) -> dict:
+    """Run several disposable programs (id, code, main_class) against the same cases in ONE
+    isolated container. Never falls back to the host: variants are always untrusted."""
+    if kind not in ("python", "java", "cobol"):
+        raise ValueError("bad kind")
+    if not kind_available(kind):
+        raise IsolationUnavailable(f"isolated {kind} worker unavailable")
+    if len(cases) * max(1, len(variants)) > config.MAX_CASES * 20:
+        raise ValueError("variant batch too large")
+    jobs_root = config.DATA_DIR / "jobs"
+    jobs_root.mkdir(parents=True, exist_ok=True)
+    job_dir = Path(tempfile.mkdtemp(dir=jobs_root))
+    try:
+        vs = []
+        for i, v in enumerate(variants):
+            mc = v.get("main_class")
+            if kind == "java" and not (mc and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", mc)):
+                raise ValueError("java variant requires a valid main class")
+            name = {"python": "prog.py", "java": f"{mc}.java", "cobol": "prog.cbl"}[kind]
+            (job_dir / f"v{i}").mkdir()
+            (job_dir / f"v{i}" / name).write_text(v["code"].replace("\r\n", "\n"), encoding="utf-8", newline="\n")
+            vs.append({"id": v["id"], "entry": f"v{i}/{name}", "main_class": mc})
+        job = {"kind": kind, "variants": vs, "cases": cases, "case_timeout": config.CASE_TIMEOUT_S,
+               "max_output": config.MAX_OUTPUT_BYTES, "cpu_seconds": config.CASE_CPU_S,
+               "memory_mb": config.CASE_MEMORY_MB}
+        (job_dir / "job.json").write_text(json.dumps(job), encoding="utf-8")
+        t0 = time.perf_counter()
+        res = _run_docker(job_dir, len(cases) * len(variants) + 30 * len(variants), IMAGES[kind])
+        res["host_wall_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+        res["image_id"] = image_id(IMAGES[kind])
+        res["isolation"] = "docker-worker"
         return res
     finally:
         shutil.rmtree(job_dir, ignore_errors=True)

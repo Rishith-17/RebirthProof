@@ -46,10 +46,13 @@ def create_from_upload(name: str, filename: str, data: bytes) -> dict:
     return {"project_id": pid, "files": [f for f, _ in files], "skipped": skipped}
 
 
-def create_demo() -> dict:
-    d = config.SAMPLES_DIR / "wholesale"
+DEMOS = {"wholesale": "Wholesale billing demo (bundled)", "payroll": "Payroll policy demo (bundled)"}
+
+
+def create_demo(name: str = "wholesale") -> dict:
+    d = config.SAMPLES_DIR / name
     files = [(p.name, p.read_text(encoding="utf-8")) for p in sorted(d.iterdir()) if p.is_file()]
-    return {"project_id": create_project("Wholesale billing demo (bundled)", files, trusted=True),
+    return {"project_id": create_project(DEMOS[name], files, trusted=True),
             "files": [f for f, _ in files], "skipped": []}
 
 
@@ -198,7 +201,19 @@ def _candidate(pid: str, fid: int, candidate: str):
         if adapter is None:
             raise ValueError("candidate file must be Python or Java")
         return adapter, f["text"], f"file:{f['path']}"
-    raise ValueError("candidate must be 'generated', 'generated:<target>' or 'file:<id>'")
+    if candidate.startswith("repair:"):  # versioned repaired candidate (never overwrites the original)
+        r = db.q1("SELECT * FROM repairs WHERE id = ? AND project_id = ?", (int(candidate[7:]), pid))
+        if not r:
+            raise NotFound("repair not found")
+        return targets.get(r["target"]), r["code"], f"repair:{r['id']}"
+    if candidate.startswith("accepted:"):
+        target = candidate[9:]
+        a = db.q1("SELECT * FROM accepted_candidates WHERE project_id = ? AND file_id = ? AND target = ?",
+                  (pid, fid, target))
+        if not a:
+            raise NotFound("no accepted candidate for this target")
+        return _candidate(pid, fid, a["candidate"])
+    raise ValueError("candidate must be 'generated[:<target>]', 'file:<id>', 'repair:<id>' or 'accepted:<target>'")
 
 
 def config_hash(adapter) -> str:

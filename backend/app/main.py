@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import ai, config, sandbox, service, targets
+from . import ai, config, formal, ghost, hunt, mutation, passport, policy, repair, sandbox, service, targets
 from .cobol.lexer import UnsupportedSyntax
 from .targets.recommend import recommend
 from .uploads import UploadError
@@ -177,6 +177,124 @@ def benchmark(pid: str, body: BenchReq):
 @app.get("/api/projects/{pid}/benchmarks")
 def benchmarks(pid: str):
     return service.list_benchmarks(_pid(pid))
+
+
+# ---- Phase 2: advanced verification -------------------------------------------------------
+class CandReq(FileRef):
+    candidate: str = Field("generated:python", max_length=40)
+
+
+class HuntReq(CandReq):
+    seed: int = 20261130
+    random_cases: int = Field(100, ge=0, le=500)
+    hypothesis_examples: int = Field(200, ge=0, le=500)
+
+
+@app.post("/api/projects/{pid}/hunt")
+def hunt_run(pid: str, body: HuntReq):
+    return hunt.run_hunt(_pid(pid), body.file_id, body.candidate, body.seed, body.random_cases, body.hypothesis_examples)
+
+
+class VerifyReq(CandReq):
+    timeout_ms: int = Field(20000, ge=1000, le=60000)
+
+
+@app.post("/api/projects/{pid}/formal")
+def formal_run(pid: str, body: VerifyReq):
+    return formal.run_verification(_pid(pid), body.file_id, body.candidate, body.timeout_ms)
+
+
+@app.post("/api/projects/{pid}/repairs")
+def repair_propose(pid: str, body: CandReq):
+    return repair.propose(_pid(pid), body.file_id, body.candidate)
+
+
+@app.get("/api/projects/{pid}/repairs")
+def repair_list(pid: str):
+    return repair.list_repairs(_pid(pid))
+
+
+@app.get("/api/projects/{pid}/repairs/{rid}")
+def repair_get(pid: str, rid: int):
+    return repair.get(_pid(pid), rid)
+
+
+class Decision(BaseModel):
+    decision: str = Field(pattern=r"^(approve|reject)$")
+    approver: str = Field(min_length=1, max_length=120)
+    role: str = Field("reviewer", max_length=60)
+    note: str = Field("", max_length=2000)
+
+
+@app.post("/api/projects/{pid}/repairs/{rid}/decision")
+def repair_decide(pid: str, rid: int, body: Decision):
+    return repair.decide(_pid(pid), rid, body.decision, body.approver, body.role, body.note)
+
+
+@app.get("/api/projects/{pid}/coverage")
+def rule_coverage(pid: str, file_id: int, candidate: str = "generated:python"):
+    return ghost.coverage(_pid(pid), file_id, candidate)
+
+
+class PolicyReq(FileRef):
+    candidates: list[str] = Field(default_factory=lambda: ["generated:python", "generated:java"], max_length=6)
+
+
+@app.post("/api/projects/{pid}/policy")
+def policy_run(pid: str, body: PolicyReq):
+    return policy.run(_pid(pid), body.file_id, body.candidates)
+
+
+class CorrectionReq(CandReq):
+    assertion: str = Field(max_length=40)
+
+
+@app.post("/api/projects/{pid}/policy/correction")
+def policy_correction(pid: str, body: CorrectionReq):
+    return policy.propose_correction(_pid(pid), body.file_id, body.candidate, body.assertion)
+
+
+class PolicyApproval(BaseModel):
+    assertion: str = Field(max_length=40)
+    candidate_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    approver: str = Field(min_length=1, max_length=120)
+    role: str = Field(max_length=60)
+    note: str = Field(min_length=1, max_length=2000)
+
+
+@app.post("/api/projects/{pid}/policy/approve")
+def policy_approve(pid: str, body: PolicyApproval):
+    return policy.approve_change(_pid(pid), body.assertion, body.candidate_sha256, body.approver, body.role, body.note)
+
+
+class MutationReq(CandReq):
+    limit: int = Field(30, ge=1, le=100)
+    seed: int = 20261130
+    suite_size: int = Field(200, ge=10, le=1000)
+
+
+@app.post("/api/projects/{pid}/mutation")
+def mutation_run(pid: str, body: MutationReq):
+    return mutation.run(_pid(pid), body.file_id, body.candidate, body.limit, body.seed, body.suite_size)
+
+
+@app.post("/api/projects/{pid}/passport")
+def passport_build(pid: str, body: CandReq):
+    return passport.build(_pid(pid), body.file_id, body.candidate)
+
+
+@app.get("/api/projects/{pid}/passport/{ppid}/download")
+def passport_download(pid: str, ppid: int, fmt: str = "json"):
+    p = passport.get(_pid(pid), ppid)
+    if fmt == "md":
+        return PlainTextResponse(p["report"], headers={"Content-Disposition": f'attachment; filename="passport-{ppid}.md"'})
+    return PlainTextResponse(passport.canonical(p["passport"]), media_type="application/json",
+                             headers={"Content-Disposition": f'attachment; filename="passport-{ppid}.json"'})
+
+
+@app.post("/api/demo/payroll")
+def demo_payroll():
+    return service.create_demo("payroll")
 
 
 @app.get("/api/projects/{pid}/artifacts/{aid}/download")

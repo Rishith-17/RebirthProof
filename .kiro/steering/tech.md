@@ -4,6 +4,8 @@
 - Execution: `worker/` images `rebirthproof-worker:1` (GnuCOBOL 3 + Python 3) and `rebirthproof-java-worker:1`
   (`Dockerfile.java`, OpenJDK 17 + trusted harness). All program execution goes through
   `app/sandbox.py::run_batch` (targets via `app/targets` adapters). Never execute uploaded or generated code on the host.
+- Verification (Phase 2): see docs/VERIFICATION.md. Symbolic front-ends must stay independent (COBOL from the AST,
+  candidates from their own source); anything not modelled faithfully returns UNSUPPORTED, never UNSAT.
 - Targets: see docs/TARGETS.md. New targets implement `TargetAdapter`; runtimes must match GnuCOBOL semantics
   (verify with `test_semantics_gnucobol.py`).
 - Worker flags are a security contract: `--network none --read-only --cap-drop ALL --security-opt no-new-privileges

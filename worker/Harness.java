@@ -31,12 +31,17 @@ public final class Harness {
         int maxOut = Integer.parseInt(a[4]);
         PrintStream report = new PrintStream(new FileOutputStream(FileDescriptor.out), true, "UTF-8");
         InputStream sysIn = System.in; PrintStream sysOut = System.out, sysErr = System.err;
-        Class<?> c = Class.forName(cls);
-        Method run = null;
-        try { run = c.getMethod("run", BufferedReader.class, PrintStream.class, PrintStream.class); } catch (NoSuchMethodException e) { }
-        Method main = run == null ? c.getMethod("main", String[].class) : null;
-        final Method runM = run;
+        java.net.URL classes = Paths.get(a[5]).toUri().toURL();
         for (int i = start; i < cases.size(); i++) {
+            // Fresh class loader per case: candidate static state cannot leak between cases.
+            // (JVM-wide state such as System properties, default Locale or threads is NOT reset.)
+            java.net.URLClassLoader loader = new java.net.URLClassLoader(new java.net.URL[]{classes},
+                    ClassLoader.getPlatformClassLoader());
+            Class<?> c = Class.forName(cls, true, loader);
+            Method run = null;
+            try { run = c.getMethod("run", BufferedReader.class, PrintStream.class, PrintStream.class); } catch (NoSuchMethodException e) { }
+            final Method main = run == null ? c.getMethod("main", String[].class) : null;
+            final Method runM = run;
             String id = cases.get(i)[0];
             byte[] stdin = cases.get(i)[1].getBytes(StandardCharsets.ISO_8859_1);
             Capped out = new Capped(maxOut), err = new Capped(4096);
@@ -72,6 +77,7 @@ public final class Harness {
                     + "\t" + String.format(Locale.ROOT, "%.3f", ms) + "\t" + b64.encodeToString(out.buf.toByteArray())
                     + "\t" + b64.encodeToString(err.buf.toByteArray()));
             if (timedOut) { report.flush(); Runtime.getRuntime().halt(137); }
+            loader.close();
         }
         report.flush();
         Runtime.getRuntime().halt(0);
