@@ -1,0 +1,254 @@
+{
+ "investigation_id": 1,
+ "status": "completed",
+ "model": "deepseek.v3.2",
+ "usage": {
+  "model_calls": 74,
+  "tool_calls": 71,
+  "tokens": 1071410,
+  "seconds": 0,
+  "expensive": 10,
+  "repairs": 2,
+  "specialists": 0,
+  "input_tokens": 1060306,
+  "output_tokens": 11104,
+  "elapsed_s": 1144.2,
+  "inputTokens": 1060306,
+  "outputTokens": 11104,
+  "exhausted": null
+ },
+ "cost_usd": 0.8093,
+ "tool_sequence": [
+  "project_overview",
+  "risk_overview",
+  "read_source",
+  "read_source",
+  "business_rules",
+  "input_layout",
+  "read_source",
+  "read_source",
+  "propose_hypothesis",
+  "generate_modern_code",
+  "generate_modern_code",
+  "run_both",
+  "update_hypothesis",
+  "run_both",
+  "run_both",
+  "run_both",
+  "run_both",
+  "run_both",
+  "propose_hypothesis",
+  "run_both",
+  "run_both",
+  "update_hypothesis",
+  "run_both",
+  "differential",
+  "differential",
+  "differential",
+  "differential",
+  "security_scan",
+  "bug_hunt",
+  "bug_hunt",
+  "rule_impact",
+  "report_finding",
+  "read_source",
+  "report_finding",
+  "report_finding",
+  "report_finding",
+  "propose_hypothesis",
+  "run_both",
+  "run_both",
+  "update_hypothesis",
+  "release_readiness",
+  "release_readiness",
+  "release_readiness",
+  "release_readiness",
+  "symbolic_check",
+  "symbolic_check",
+  "propose_repair",
+  "propose_repair",
+  "policy_check",
+  "read_source",
+  "business_rules",
+  "input_layout",
+  "evidence",
+  "run_both",
+  "run_both",
+  "run_both",
+  "run_both",
+  "policy_check",
+  "read_source",
+  "read_source",
+  "business_rules",
+  "input_layout",
+  "evidence",
+  "policy_check",
+  "run_both",
+  "run_both",
+  "run_both",
+  "run_both",
+  "run_both",
+  "run_both"
+ ],
+ "delegations": [],
+ "hypotheses": [
+  {
+   "id": 1,
+   "status": "confirmed",
+   "statement": "Both migration candidates (Python and Java) have a seeded defect where they use 'qty > 100' instead of 'qty >= 100' for the 10% discount tier, which will cause incorrect billing for orders with exactly 100 units."
+  },
+  {
+   "id": 2,
+   "status": "rejected",
+   "statement": "There may be rounding differences between COBOL's COMPUTE ROUNDED semantics and Python/Java's rounding methods that could cause financial discrepancies in discount and tax calculations."
+  },
+  {
+   "id": 3,
+   "status": "rejected",
+   "statement": "The Python migration's price validation using 'isdigit()' on the raw input string may incorrectly reject valid prices with implied decimals, while the COBOL program's 'IS NUMERIC' check on a PIC 9(5)V99 field would accept them."
+  }
+ ],
+ "findings": [
+  {
+   "id": 1,
+   "classification": "rejected",
+   "title": "Discount tier boundary defect in Python migration causes financial overcharging",
+   "claim": "behavioral-mismatch",
+   "severity": "critical",
+   "rule": "BR-012: IN-QTY >= 100",
+   "cobol_line": 90,
+   "candidate": "file:1",
+   "candidate_line": 46,
+   "observed_keys": [
+    "DISCOUNT",
+    "DISCOUNT-RATE",
+    "NET",
+    "TAX",
+    "TOTAL"
+   ],
+   "differences": null,
+   "policy_classification": null,
+   "challenged": false
+  },
+  {
+   "id": 2,
+   "classification": "rejected",
+   "title": "Discount tier boundary defect in Python migration causes financial overcharging",
+   "claim": "behavioral-mismatch",
+   "severity": "critical",
+   "rule": "WHEN IN-QTY >= 100 MOVE 0.10 TO WS-DISC-RATE",
+   "cobol_line": 90,
+   "candidate": "file:1",
+   "candidate_line": 46,
+   "observed_keys": [
+    "DISCOUNT",
+    "DISCOUNT-RATE",
+    "NET",
+    "TAX",
+    "TOTAL"
+   ],
+   "differences": null,
+   "policy_classification": null,
+   "challenged": false
+  },
+  {
+   "id": 3,
+   "classification": "execution-confirmed",
+   "title": "Discount tier boundary defect in Python migration causes financial overcharging",
+   "claim": "behavioral-mismatch",
+   "severity": "critical",
+   "rule": "BR-012",
+   "cobol_line": 90,
+   "candidate": "file:1",
+   "candidate_line": 46,
+   "observed_keys": [
+    "DISCOUNT",
+    "DISCOUNT-RATE",
+    "NET",
+    "TAX",
+    "TOTAL"
+   ],
+   "differences": {
+    "DISCOUNT-RATE": {
+     "original": "0.10",
+     "candidate": "0.00",
+     "difference": "-0.10"
+    },
+    "DISCOUNT": {
+     "original": "100000.00",
+     "candidate": "0.00",
+     "difference": "-100000.00"
+    },
+    "NET": {
+     "original": "900000.00",
+     "candidate": "1000000.00",
+     "difference": "100000.00"
+    },
+    "TAX": {
+     "original": "74250.00",
+     "candidate": "82500.00",
+     "difference": "8250.00"
+    },
+    "TOTAL": {
+     "original": "974250.00",
+     "candidate": "1082500.00",
+     "difference": "108250.00"
+    }
+   },
+   "policy_classification": null,
+   "challenged": true
+  },
+  {
+   "id": 4,
+   "classification": "execution-confirmed",
+   "title": "Discount tier boundary defect in Java migration causes financial overcharging",
+   "claim": "behavioral-mismatch",
+   "severity": "critical",
+   "rule": "BR-012",
+   "cobol_line": 90,
+   "candidate": "file:2",
+   "candidate_line": 45,
+   "observed_keys": [
+    "DISCOUNT",
+    "DISCOUNT-RATE",
+    "NET",
+    "TAX",
+    "TOTAL"
+   ],
+   "differences": {
+    "DISCOUNT-RATE": {
+     "original": "0.10",
+     "candidate": "0.00",
+     "difference": "-0.10"
+    },
+    "DISCOUNT": {
+     "original": "100000.00",
+     "candidate": "0.00",
+     "difference": "-100000.00"
+    },
+    "NET": {
+     "original": "900000.00",
+     "candidate": "1000000.00",
+     "difference": "100000.00"
+    },
+    "TAX": {
+     "original": "74250.00",
+     "candidate": "82500.00",
+     "difference": "8250.00"
+    },
+    "TOTAL": {
+     "original": "974250.00",
+     "candidate": "1082500.00",
+     "difference": "108250.00"
+    }
+   },
+   "policy_classification": null,
+   "challenged": true
+  }
+ ],
+ "question": null,
+ "summary": "Now let me create a final summary of my investigation.\n\n## FINAL SUMMARY\n\n### Objective Status\nI have completed a thorough investigation of the wholesale billing application and its migrations. The investigation revealed:\n\n1. **Critical Defects Found**: Both hand-written migration candidates (`file:1` Python and `file:2` Java) contain a seeded boundary defect causing financial overcharging.\n\n2. **Generated Candidates Validated**: The automatically generated Python and Java candidates (`generated:python` and `generated:java`) are behaviorally equivalent to the original COBOL program.\n\n3. **Repairs Proposed**: Minimal deterministic repairs have been proposed and verified for both faulty migrations.\n\n### Findings (Court-Confirmed)\n\n1. **Critical Financial Risk - Python Migration** (Finding ID: 3)\n   - **Defect**: Uses `qty > 100` instead of `qty >= 100` for 10% discount tier\n   - **Impact**: Orders with exactly 100 units are denied rightful 10% discount\n   - **Example**: Test case shows 100,000.00 overcharge\n   - **Business Rule Violated**: BR-012 (`IN-QTY >= 100`)\n   - **Solution**: Change line 46 from `elif qty > 100:` to `elif qty >= 100:`\n\n2. **Critical Financial Risk - Java Migration** (Finding ID: 4)\n   - **Defect**: Uses `qty > 100` instead of `qty >= 100` for 10% discount tier\n   - **Impact**: Orders with exactly 100 units are denied rightful 10% discount\n   - **Example**: Test case shows 100,000.00 overcharge\n   - **Business Rule Violated**: BR-012 (`IN-QTY >= 100`)\n   - **Solution**: Change line 45 from `else if (qty > 100)` to `else if (qty >= 100)`\n\n### Financial Risks Identified\n\n1. **Direct Financial Loss**: Customers ordering exactly 100 units are overcharged by:\n   - Full discount amount (e.g., 100,000.00 in test case)\n   - Additional tax on higher net amount (e.g., 8,250.00 extra tax)\n   - Total overcharge: Discount amount + extra tax\n\n2. **Business Risks**:\n   - Customer dissatisfaction and potential loss of business\n   - Possible violation of contractual discount terms\n   - Regulatory compliance issues for inaccurate billing\n   - Reputational damage from systematic overcharging\n\n3. **Operational Risks**:\n   - Manual correction of incorrect invoices\n   - Customer service overhead for dispute resolution\n   - Potential legal liability for billing errors\n\n### Release Readiness Assessment\n\n**Generated Candidates (`generated:python`, `generated:java`)**:\n- \u2705 Differential testing: 1001/1001 cases match\n- \u2705 Rule coverage: 26/26 rules tested\n- \u2705 Formal verification: UNSAT (no counterexamples)\n- \u2705 Security: No critical/high findings\n- \u2705 No unresolved defects\n- \u26a0\ufe0f Missing: Business approval (no policy registered)\n- **Status**: Technically ready pending business approval\n\n**Faulty Migrations (`file:1`, `file:2`)**:\n- \u274c Differential testing: 48/1001 mismatches\n- \u274c Rule coverage: 1 rule disproven (BR-012)\n- \u274c Unresolved defects: Critical boundary defect\n- **Status**: NOT READY FOR RELEASE\n\n### Proposed Repairs\n\n1. **Python Migration Repair** (`",
+ "project": "wholesale",
+ "objective": "Find the financial risks in this billing application and its migrations, propose repairs for confirmed defects and tell me whether it can be released.",
+ "mode": "deep"
+}

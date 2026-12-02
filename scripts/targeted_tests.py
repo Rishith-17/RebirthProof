@@ -35,6 +35,12 @@ MAP = [  # (path prefix, test modules)
     ("backend/app/mutation.py", ["test_phase2_flows.py"]),
     ("backend/app/passport.py", ["test_phase2_flows.py"]),
     ("scripts/verify_passport.py", ["test_phase2_flows.py"]),
+    # Phase 7 agent-tool and evidence-contract regressions (Evidence Court, budgets, permissions, isolation)
+    ("backend/app/lazarus.py", ["test_lazarus.py"]),
+    ("backend/app/jobs.py", ["test_lazarus.py", "test_phase3.py"]),
+    ("backend/app/public.py", ["test_public_demo.py", "test_lazarus.py"]),
+    ("bench/", ["test_lazarus.py"]),
+    ("scripts/rebirthbench_fixtures.py", ["test_lazarus.py"]),
     *[(f"backend/app/{m}.py", ["test_phase3.py"]) for m in ("depgraph", "enterprise", "ask", "knowledge", "planner",
                                                            "security", "apigen", "adaptive", "jobs", "agent")],
     *[(f"backend/app/{m}.py", ["test_phase4.py"]) for m in ("datamig", "timemachine", "impact", "policymgr", "guardian",

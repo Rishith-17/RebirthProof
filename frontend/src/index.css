@@ -618,3 +618,15 @@ button.rp-chip:hover { border-color: var(--rp-accent); }
 @media (prefers-reduced-motion: reduce) {
   .rp-cube, .rp-face, .rp-tile, .rp-conduit, .rp-lock-shackle, .rp-entry-demo, .react-flow__node { animation: none !important; transition: none !important; }
 }
+
+/* ---- Phase 7 · Lazarus Intelligence -------------------------------------------------------------- */
+.rp-finding { border-color: var(--rp-border); background: var(--rp-surface); }
+.rp-finding.is-execution-confirmed { border-color: var(--rp-red-border); box-shadow: inset 3px 0 0 var(--rp-crimson); }
+.rp-finding.is-formally-established { box-shadow: inset 3px 0 0 var(--rp-emerald); }
+.rp-finding.is-rejected { opacity: 0.7; border-style: dashed; }
+.rp-finding.is-source-supported { box-shadow: inset 3px 0 0 var(--rp-spectral); }
+.rp-finding > summary { list-style: none; } .rp-finding > summary::-webkit-details-marker { display: none; }
+.rp-lzevent.is-court { background: color-mix(in srgb, var(--rp-emerald) 7%, transparent); }
+.rp-lzevent.is-delegation, .rp-lzevent.is-report { background: color-mix(in srgb, var(--rp-spectral) 7%, transparent); }
+.rp-lzevent.is-budget, .rp-lzevent.is-clarification { background: var(--rp-amber-tint); }
+.rp-lzevent.is-hypothesis { background: color-mix(in srgb, var(--rp-gold) 7%, transparent); }

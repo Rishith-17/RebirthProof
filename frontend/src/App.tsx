@@ -12,6 +12,7 @@ import Intro from "./Intro";
 const DependencyMap = lazy(() => import("./DepMap")); // @xyflow/react is loaded only when the map opens
 import { Group, GROUP_META, GROUPS, hashFor, parseHash, Route, RouteId, ROUTES, routeKey } from "./routes";
 import Entry from "./Entry";
+import Intelligence from "./Intelligence";
 import MigrationHistory from "./History";
 import { ago, Badge, Button, ConfirmHost, cx, Empty, Evidence, Icon, Kbd, Notice, notify, PageHeader, Panel, Skeleton, useNotes } from "./ui";
 
@@ -145,7 +146,7 @@ function cobolId(p: Project) { return p.files.find((f) => f.language === "cobol"
 
 /* Resurrection-theme section labels (hidden in the dark and light themes); feature names stay unchanged. */
 const KICKER: Partial<Record<RouteId, string>> = {
-  command: "Mission control", autopsy: "Forensic examination", dna: "Recovered intelligence", ask: "Interrogate the archive",
+  intelligence: "Autonomous investigation", command: "Mission control", autopsy: "Forensic examination", dna: "Recovered intelligence", ask: "Interrogate the archive",
   depmap: "Software DNA explorer", docs: "Recovered knowledge", planner: "Resurrection plan", security: "Forensic security sweep",
   studio: "Reconstruction chamber", targets: "Source-to-target trace", api: "Living interface", app: "Reanimated interface",
   datamig: "Data transfusion", lab: "Investigation room", twin: "Twin execution", adaptive: "Survivor investigation", jobs: "Experiment queue",
@@ -171,6 +172,7 @@ function PageBody({ id, q }: { id: RouteId; q?: string }) {
   const head = (title: string, d?: React.ReactNode) => <PageHeader title={title} description={d} />;
   const needCobol = (el: React.ReactNode) => fid === null ? <Empty title="This project has no COBOL program">Upload a .cbl file to use this view.</Empty> : el;
   switch (id) {
+    case "intelligence": return <Intelligence />;
     case "command": return <CommandCenter />;
     case "autopsy": return <>{head("Legacy Autopsy", "File inventory, language detection, metrics and the supported-syntax report from the deterministic parser.")}<Autopsy p={p} run={run} /></>;
     case "dna": return <>{head("Business DNA", "Rules extracted from the parsed COBOL, with source evidence, criticality and review status. Click a row for its evidence.")}<Rules p={p} run={run} /></>;

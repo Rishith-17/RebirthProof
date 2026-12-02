@@ -145,3 +145,25 @@ def _loader(monkeypatch):
     mod = importlib.import_module("rebirthbench_fixtures")
     sys.modules["scripts_loader"] = mod
     yield
+
+
+@needs_docker
+def test_inherited_defect_observation_is_accepted_when_both_sides_agree():
+    """Regression found by RebirthBench run 2: for an inherited legacy defect the legacy and the migration agree, so the
+    court must accept observed values from the cited run's actual outputs (not only from diffs), then rely on the policy engine."""
+    from app import policy
+    pid = service.create_demo("payroll")["project_id"]
+    files = {f["path"]: f["id"] for f in service.get_project(pid)["files"]}
+    cob, cand = files["PAYROLL.cbl"], f"file:{files['incomplete_migration_paycalc.py']}"
+    lay = service.layout(pid, cob)
+    fields = {f["name"]: lay["domains"][f["name"]]["baseline"] for f in lay["layout"][0]["fields"]}
+    fields.update({"IN-EMP-TYPE": "H", "IN-HOURS": "45", "IN-NIGHT-FLAG": "N"})
+    r = service.run_single(pid, cob, cand, fields, None)
+    ot = {k: v for k, _, v in (ln.partition("=") for ln in r["original"]["stdout"].splitlines())}.get("OVERTIME-PAY", "").strip()
+    policy.run(pid, cob, [cand])
+    f = {"claim_type": "policy-violation", "cobol_file_id": cob, "candidate": cand, "policy_assertion": "POL-OT-1", "evidence_run_ids": [r["run_id"]],
+         "observed": {"OVERTIME_PAY": {"original": ot, "candidate": ot}}}
+    v = lazarus.court(pid, f)
+    assert v["classification"] == "execution-confirmed" and v["policy_classification"] != "compliant", v
+    bad = {**f, "observed": {"OVERTIME_PAY": {"original": "999.99", "candidate": "999.99"}}}
+    assert lazarus.court(pid, bad)["classification"] == "rejected"

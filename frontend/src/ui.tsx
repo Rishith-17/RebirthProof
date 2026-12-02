@@ -46,6 +46,12 @@ export const EVIDENCE: Record<string, { tone: Tone; label: string; meaning: stri
   unresolved: { tone: "bad", label: "unresolved", meaning: "Behaviour differs and no approval explains it." },
   "not-applicable": { tone: "neutral", label: "n/a", meaning: "Gate does not apply to this project." },
   discovered: { tone: "neutral", label: "discovered", meaning: "Extracted from COBOL; no further evidence." },
+  suspected: { tone: "neutral", label: "suspected", meaning: "Proposed by an agent; no supporting evidence validated yet." },
+  "source-supported": { tone: "info", label: "source-supported", meaning: "Citations checked against the source; not yet confirmed by execution." },
+  "execution-confirmed": { tone: "bad", label: "execution-confirmed", meaning: "The Evidence Court found the stated difference in real GnuCOBOL vs candidate executions." },
+  "formally-established": { tone: "ok", label: "formally established", meaning: "Bounded Z3 result for this exact candidate, within the declared domain and assumptions." },
+  rejected: { tone: "neutral", label: "rejected", meaning: "The Evidence Court rejected it: invalid citation, missing or contradicting evidence." },
+  inconclusive: { tone: "warn", label: "inconclusive", meaning: "Evidence did not reproduce or was insufficient." },
 };
 export function Evidence({ state }: { state: string }) {
   const e = EVIDENCE[state] ?? { tone: "neutral" as Tone, label: state, meaning: state };

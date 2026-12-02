@@ -1,6 +1,6 @@
 /* Navigation registry: every existing capability appears exactly once (anchors point into a page, not a copy). */
 export type RouteId =
-  | "projects" | "command"
+  | "projects" | "command" | "intelligence"
   | "autopsy" | "dna" | "ask" | "depmap" | "docs" | "planner" | "security"
   | "studio" | "targets" | "api" | "app" | "datamig"
   | "lab" | "twin" | "adaptive" | "jobs"
@@ -22,6 +22,7 @@ export const GROUP_META: Record<Group, { icon: string; blurb: string }> = {
 };
 
 export const ROUTES: Route[] = [
+  { id: "intelligence", label: "Lazarus Intelligence", group: "Overview", keywords: "ai agent autonomous investigate objective hypotheses evidence court" },
   { id: "command", label: "Command Center", group: "Overview", keywords: "dashboard metrics readiness risks activity" },
   { id: "projects", label: "Projects", group: "Overview", keywords: "upload zip demo switch", needsProject: false },
   { id: "autopsy", label: "Legacy Autopsy", group: "Understand", keywords: "inventory metrics complexity supported syntax" },

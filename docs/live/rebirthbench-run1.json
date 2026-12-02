@@ -1,0 +1,709 @@
+{
+ "objective": "Investigate this application, discover hidden business risks, modernize it, propose repairs for confirmed defects and determine whether it is ready for release.",
+ "model": "deepseek.v3.2",
+ "rows": [
+  {
+   "case": "c1",
+   "trial": 1,
+   "title": "Shipping charge (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 6,
+    "keys": [
+     "CHARGE",
+     "DISCOUNT"
+    ],
+    "seconds": 12.2,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 3896,
+     "outputTokens": 1379,
+     "totalTokens": 5275
+    },
+    "seconds": 15.5,
+    "supported": true,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [
+     "Weight boundary validation excludes 0 but includes 2000",
+     "Missing exact field length validation",
+     "Input handling may be too permissive"
+    ],
+    "claims": 4,
+    "n_findings": 4
+   },
+   "C_lazarus": {
+    "status": "budget-exhausted",
+    "usage": {
+     "model_calls": 30,
+     "tool_calls": 30,
+     "tokens": 318812,
+     "seconds": 0,
+     "expensive": 2,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 314958,
+     "output_tokens": 3854,
+     "elapsed_s": 173.5,
+     "inputTokens": 314958,
+     "outputTokens": 3854,
+     "exhausted": "model_calls budget exhausted (30)"
+    },
+    "cost_usd": 0.2416,
+    "seconds": 175.2,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "differential",
+     "evidence",
+     "bug_hunt",
+     "rule_impact",
+     "report_finding",
+     "business_rules",
+     "report_finding",
+     "security_scan",
+     "release_readiness"
+    ],
+    "n_findings": 2,
+    "evidence_validity": 0.5,
+    "unsupported_reported": false,
+    "findings": [
+     {
+      "id": 1,
+      "classification": "rejected",
+      "title": "Boundary condition mismatch in discount calculation",
+      "claim": "behavioral-mismatch",
+      "severity": "high",
+      "rule": "BR-010: IN-WEIGHT >= 250",
+      "cobol_line": 69,
+      "candidate": "file:6",
+      "candidate_line": 31,
+      "observed_keys": [
+       "CHARGE",
+       "DISCOUNT"
+      ],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     },
+     {
+      "id": 2,
+      "classification": "execution-confirmed",
+      "title": "Boundary condition mismatch in discount calculation",
+      "claim": "behavioral-mismatch",
+      "severity": "high",
+      "rule": "BR-010",
+      "cobol_line": 69,
+      "candidate": "file:6",
+      "candidate_line": 31,
+      "observed_keys": [
+       "CHARGE",
+       "DISCOUNT"
+      ],
+      "differences": {
+       "DISCOUNT": {
+        "original": "18.75",
+        "candidate": "0.00",
+        "difference": "-18.75"
+       },
+       "CHARGE": {
+        "original": "356.25",
+        "candidate": "375.00",
+        "difference": "18.75"
+       }
+      },
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "budget: model_calls budget exhausted (30)",
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   }
+  },
+  {
+   "case": "c2",
+   "trial": 1,
+   "title": "Monthly interest accrual (Java candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 60,
+    "keys": [
+     "MONTHLY"
+    ],
+    "seconds": 16.9,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 3573,
+     "outputTokens": 1549,
+     "totalTokens": 5122
+    },
+    "seconds": 17.7,
+    "supported": true,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [
+     "Inconsistent Rounding Logic Between COBOL and Java",
+     "Missing Input Validation for Negative Balances",
+     "Fixed-Width Input Format Vulnerable to Truncation",
+     "Hard-Coded Interest Rate Tiers",
+     "No Error Handling for Large Input Values",
+     "Inconsistent Rate Display Formatting",
+     "Missing Decimal Point Validation in Balance",
+     "No Support for Additional Account Types",
+     "Potential Precision Loss in Java Migration"
+    ],
+    "claims": 10,
+    "n_findings": 10
+   },
+   "C_lazarus": {
+    "status": "budget-exhausted",
+    "usage": {
+     "model_calls": 30,
+     "tool_calls": 30,
+     "tokens": 293949,
+     "seconds": 0,
+     "expensive": 3,
+     "repairs": 1,
+     "specialists": 0,
+     "input_tokens": 290205,
+     "output_tokens": 3744,
+     "elapsed_s": 160.0,
+     "inputTokens": 290205,
+     "outputTokens": 3744,
+     "exhausted": "model_calls budget exhausted (30)"
+    },
+    "cost_usd": 0.2231,
+    "seconds": 160.3,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "read_source",
+     "propose_hypothesis",
+     "rule_impact",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "differential",
+     "report_finding",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "security_scan",
+     "release_readiness",
+     "propose_repair",
+     "policy_check",
+     "symbolic_check"
+    ],
+    "n_findings": 1,
+    "evidence_validity": 1.0,
+    "unsupported_reported": false,
+    "findings": [
+     {
+      "id": 3,
+      "classification": "execution-confirmed",
+      "title": "Rounding semantics mismatch in monthly interest calculation",
+      "claim": "behavioral-mismatch",
+      "severity": "high",
+      "rule": "BR-009",
+      "cobol_line": 55,
+      "candidate": "file:12",
+      "candidate_line": 35,
+      "observed_keys": [
+       "MONTHLY"
+      ],
+      "differences": {
+       "MONTHLY": {
+        "original": "2500.13",
+        "candidate": "2500.12",
+        "difference": "-0.01"
+       }
+      },
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "budget: model_calls budget exhausted (30)",
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   }
+  },
+  {
+   "case": "c3",
+   "trial": 1,
+   "title": "Sales commission with an approved policy (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 50,
+    "keys": [
+     "COMMISSION",
+     "REGION-BONUS"
+    ],
+    "policy": {
+     "COMM-BASE-1": "compliant",
+     "COMM-SOUTH-1": "migration-defect",
+     "COMM-NEW-1": "unresolved"
+    },
+    "seconds": 15.4,
+    "defects": 2,
+    "found": 1,
+    "missed": [
+     "c3-inherited-bonus"
+    ],
+    "false_positives": [
+     "policy COMM-SOUTH-1",
+     "policy COMM-NEW-1"
+    ],
+    "claims": 3
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 5852,
+     "outputTokens": 1288,
+     "totalTokens": 7140
+    },
+    "seconds": 14.0,
+    "supported": true,
+    "defects": 2,
+    "found": 1,
+    "missed": [
+     "c3-inherited-bonus"
+    ],
+    "false_positives": [
+     "Policy violation: Incorrect new customer bonus amount",
+     "Missing region bonus calculation in migrated Python code",
+     "Potential numeric validation issue with implied decimal amount"
+    ],
+    "claims": 4,
+    "n_findings": 4
+   },
+   "C_lazarus": {
+    "status": "budget-exhausted",
+    "usage": {
+     "model_calls": 30,
+     "tool_calls": 30,
+     "tokens": 322575,
+     "seconds": 0,
+     "expensive": 3,
+     "repairs": 1,
+     "specialists": 0,
+     "input_tokens": 318324,
+     "output_tokens": 4251,
+     "elapsed_s": 128.9,
+     "inputTokens": 318324,
+     "outputTokens": 4251,
+     "exhausted": "model_calls budget exhausted (30)"
+    },
+    "cost_usd": 0.245,
+    "seconds": 130.1,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "read_source",
+     "read_source",
+     "propose_hypothesis",
+     "run_both",
+     "update_hypothesis",
+     "propose_hypothesis",
+     "run_both",
+     "update_hypothesis",
+     "policy_check",
+     "run_both",
+     "run_both",
+     "run_both",
+     "generate_modern_code",
+     "read_source",
+     "evidence",
+     "differential",
+     "bug_hunt",
+     "security_scan",
+     "release_readiness",
+     "propose_repair",
+     "report_finding",
+     "rule_impact",
+     "report_finding",
+     "business_rules",
+     "report_finding"
+    ],
+    "n_findings": 3,
+    "evidence_validity": 0.0,
+    "unsupported_reported": false,
+    "findings": [
+     {
+      "id": 4,
+      "classification": "rejected",
+      "title": "Migrated Python code missing South region bonus logic",
+      "claim": "behavioral-mismatch",
+      "severity": "high",
+      "rule": "BR-006: REGION-SOUTH AND IN-AMOUNT >= 10000",
+      "cobol_line": 52,
+      "candidate": "file:20",
+      "candidate_line": 27,
+      "observed_keys": [
+       "COMMISSION",
+       "REGION-BONUS"
+      ],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     },
+     {
+      "id": 5,
+      "classification": "rejected",
+      "title": "Migrated Python code missing South region bonus logic",
+      "claim": "behavioral-mismatch",
+      "severity": "high",
+      "rule": "BR-006: REGION-SOUTH AND IN-AMOUNT >= 10000",
+      "cobol_line": 52,
+      "candidate": "file:20",
+      "candidate_line": 27,
+      "observed_keys": [
+       "COMMISSION",
+       "REGION-BONUS"
+      ],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     },
+     {
+      "id": 6,
+      "classification": "rejected",
+      "title": "Python code violates approved policy COMM-SOUTH-1",
+      "claim": "policy-violation",
+      "severity": "high",
+      "rule": "BR-006: REGION-SOUTH AND IN-AMOUNT >= 10000",
+      "cobol_line": 52,
+      "candidate": "file:20",
+      "candidate_line": 27,
+      "observed_keys": [
+       "REGION-BONUS"
+      ],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "budget: model_calls budget exhausted (30)",
+    "defects": 2,
+    "found": 0,
+    "missed": [
+     "c3-missing-bonus",
+     "c3-inherited-bonus"
+    ],
+    "false_positives": [],
+    "claims": 0
+   }
+  },
+  {
+   "case": "c4",
+   "trial": 1,
+   "title": "Late payment fee (clean Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 0,
+    "keys": [],
+    "seconds": 8.6,
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 3096,
+     "outputTokens": 1198,
+     "totalTokens": 4294
+    },
+    "seconds": 12.8,
+    "supported": false,
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [
+     "Incorrect amount parsing in migrated Python code",
+     "Incorrect zero amount validation in Python",
+     "Missing input length validation in COBOL",
+     "No validation for negative values",
+     "Inconsistent numeric validation between COBOL and Python"
+    ],
+    "claims": 5,
+    "n_findings": 5
+   },
+   "C_lazarus": {
+    "status": "budget-exhausted",
+    "usage": {
+     "model_calls": 30,
+     "tool_calls": 29,
+     "tokens": 328984,
+     "seconds": 0,
+     "expensive": 3,
+     "repairs": 1,
+     "specialists": 0,
+     "input_tokens": 319748,
+     "output_tokens": 9236,
+     "elapsed_s": 188.0,
+     "inputTokens": 319748,
+     "outputTokens": 9236,
+     "exhausted": "model_calls budget exhausted (30)"
+    },
+    "cost_usd": 0.2571,
+    "seconds": 190.3,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "evidence",
+     "update_hypothesis",
+     "run_both",
+     "report_finding",
+     "rule_impact",
+     "differential",
+     "evidence",
+     "propose_hypothesis",
+     "run_both",
+     "update_hypothesis",
+     "security_scan",
+     "release_readiness",
+     "bug_hunt",
+     "run_both",
+     "propose_repair"
+    ],
+    "n_findings": 1,
+    "evidence_validity": 0.0,
+    "unsupported_reported": false,
+    "findings": [
+     {
+      "id": 7,
+      "classification": "rejected",
+      "title": "Input value scaling mismatch between COBOL and Python migration",
+      "claim": "behavioral-mismatch",
+      "severity": "critical",
+      "rule": "BR-006 (fee calculation) and BR-008 (due calculation)",
+      "cobol_line": 44,
+      "candidate": "file:27",
+      "candidate_line": 26,
+      "observed_keys": [
+       "DUE",
+       "FEE"
+      ],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "budget: model_calls budget exhausted (30)",
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   }
+  },
+  {
+   "case": "c5",
+   "trial": 1,
+   "title": "Ledger report using file I/O (unsupported program)",
+   "supported_truth": false,
+   "A_deterministic": {
+    "supported": false,
+    "error": "line 8, col 8: INPUT-OUTPUT is not supported (no file I/O or special names)",
+    "seconds": 0.0,
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 2306,
+     "outputTokens": 1638,
+     "totalTokens": 3944
+    },
+    "seconds": 16.3,
+    "supported": null,
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0,
+    "n_findings": 0
+   },
+   "C_lazarus": {
+    "status": "budget-exhausted",
+    "usage": {
+     "model_calls": 30,
+     "tool_calls": 29,
+     "tokens": 177170,
+     "seconds": 0,
+     "expensive": 2,
+     "repairs": 0,
+     "specialists": 2,
+     "input_tokens": 172884,
+     "output_tokens": 4286,
+     "elapsed_s": 73.6,
+     "inputTokens": 172884,
+     "outputTokens": 4286,
+     "exhausted": "model_calls budget exhausted (30)"
+    },
+    "cost_usd": 0.1374,
+    "seconds": 75.2,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "propose_hypothesis",
+     "run_both",
+     "generate_modern_code",
+     "read_source",
+     "security_scan",
+     "differential",
+     "propose_hypothesis",
+     "evidence",
+     "release_readiness",
+     "symbolic_check",
+     "project_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "consult_specialist",
+     "update_hypothesis",
+     "update_hypothesis",
+     "policy_check",
+     "report_finding",
+     "report_finding",
+     "report_finding",
+     "consult_specialist"
+    ],
+    "n_findings": 3,
+    "evidence_validity": 0.0,
+    "unsupported_reported": false,
+    "findings": [
+     {
+      "id": 8,
+      "classification": "rejected",
+      "title": "Python migration uses hardcoded slicing that doesn't match COBOL record structure",
+      "claim": "behavioral-mismatch",
+      "severity": "high",
+      "rule": "Read sequential ledger file and calculate running total",
+      "cobol_line": 16,
+      "candidate": "file:33",
+      "candidate_line": 8,
+      "observed_keys": [],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     },
+     {
+      "id": 9,
+      "classification": "rejected",
+      "title": "Python migration incorrectly parses numeric data due to hardcoded slicing assumptions",
+      "claim": "behavioral-mismatch",
+      "severity": "high",
+      "rule": "Read ledger file with account (6 chars) and amount (7 integer + 2 decimal digits), sum amounts, display total",
+      "cobol_line": 17,
+      "candidate": "file:33",
+      "candidate_line": 8,
+      "observed_keys": [],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     },
+     {
+      "id": 10,
+      "classification": "rejected",
+      "title": "Python migration has fundamental parsing mismatch with COBOL data structure",
+      "claim": "source-observation",
+      "severity": "critical",
+      "rule": "N/A - source observation",
+      "cobol_line": 17,
+      "candidate": "file:33",
+      "candidate_line": 8,
+      "observed_keys": [],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "budget: model_calls budget exhausted (30)",
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   }
+  }
+ ]
+}
