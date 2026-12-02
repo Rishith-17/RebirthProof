@@ -12,6 +12,8 @@ test("inventory: the seeded reorder defect shows at the reorder boundary (stock 
   const verdict = page.getByTestId("run-verdict");
   await expect(verdict).toContainText("MISMATCH");
   await expect(verdict).toContainText("REORDER Y → N");
+  await expect(page.getByTestId("chamber")).toHaveAttribute("data-verdict", "bad");
+  await expect(page.getByTestId("stage-verdict")).toContainText(/mismatch: .*REORDER/);
   await shot(page, "06-inventory-reorder-boundary");
 });
 

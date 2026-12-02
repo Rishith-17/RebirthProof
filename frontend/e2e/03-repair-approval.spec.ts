@@ -14,7 +14,10 @@ test("repair approval: propose a repair for the faulty Python, review the patch,
   const row = page.locator("tbody tr", { hasText: faulty }).filter({ hasText: "proposed" }).first();
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "review" }).click();
-  await expect(page.locator("pre", { hasText: "@@" }).first()).toBeVisible();
+  const diff = page.getByTestId("repair-diff");
+  await expect(diff).toContainText("@@"); // before/after diff, revealed line by line
+  await expect(diff.locator('[data-diff="add"]').first()).toBeVisible();
+  await expect(diff.locator('[data-diff="del"]').first()).toBeVisible();
 
   const approve = page.getByRole("button", { name: "Approve", exact: true });
   await expect(approve).toBeDisabled(); // typed name required

@@ -25,8 +25,8 @@ const TONES: Record<Tone, string> = {
   bad: "bg-[var(--rp-red-tint)] text-[var(--rp-red-text)] border-transparent",
   info: "bg-[var(--rp-blue-tint)] text-[var(--rp-blue-text)] border-transparent",
 };
-export function Badge({ tone = "neutral", children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
-  return <span title={title} className={cx("inline-flex items-center whitespace-nowrap rounded-sm border px-1.5 py-px text-[11px] font-medium leading-4", TONES[tone])}>{children}</span>;
+export function Badge({ tone = "neutral", children, title, ev }: { tone?: Tone; children: ReactNode; title?: string; ev?: string }) {
+  return <span title={title} data-ev={ev} className={cx("inline-flex items-center whitespace-nowrap rounded-sm border px-1.5 py-px text-[11px] font-medium leading-4", TONES[tone])}>{children}</span>;
 }
 
 /** Evidence states used everywhere. Deliberately no aggregate "correctness %". */
@@ -49,7 +49,7 @@ export const EVIDENCE: Record<string, { tone: Tone; label: string; meaning: stri
 };
 export function Evidence({ state }: { state: string }) {
   const e = EVIDENCE[state] ?? { tone: "neutral" as Tone, label: state, meaning: state };
-  return <Badge tone={e.tone} title={e.meaning}>{e.label}</Badge>;
+  return <Badge tone={e.tone} title={e.meaning} ev={state}>{e.label}</Badge>;
 }
 
 export function Panel({ title, subtitle, actions, children, id, className, dense }:
@@ -103,26 +103,29 @@ export function Tabs<T extends string>({ value, options, onChange }: { value: T;
       className={cx("rounded-sm px-2.5 py-1 text-xs font-medium", o === value ? "bg-[var(--rp-surface)] text-[var(--rp-fg)] shadow-sm" : "text-[var(--rp-muted)] hover:text-[var(--rp-fg)]")}>{o}</button>)}</div>;
 }
 
-export function Terminal({ title, lines, highlight, status }: { title: string; lines: string[] | null; highlight?: Set<string>; status?: ReactNode }) {
-  return <div className="overflow-hidden rounded-md border border-[var(--rp-border)]">
+export function Terminal({ title, lines, highlight, status, variant }: { title: string; lines: string[] | null; highlight?: Set<string>; status?: ReactNode; variant?: "legacy" | "modern" }) {
+  return <div className={cx("overflow-hidden rounded-md border border-[var(--rp-border)]", variant && `rp-term-${variant}`)}>
     <div className="flex items-center justify-between border-b border-[#1d242d] bg-[#0d1117] px-3 py-1.5 text-[11px] text-[#8b96a5]">
       <span className="font-mono">{title}</span>{status}</div>
     <div className="rp-terminal rp-scroll min-h-[150px] overflow-auto px-3 py-2">
       {lines === null ? <span className="text-[#5d6877]">not executed yet</span>
-        : lines.map((l, i) => <div key={i} className={cx("rp-reveal whitespace-pre", highlight?.has(l.split("=")[0]) && "bg-[#5b1a20] text-[#ffd7da]")}
+        : lines.map((l, i) => <div key={i} data-anomaly={highlight?.has(l.split("=")[0]) || undefined} className={cx("rp-reveal whitespace-pre", highlight?.has(l.split("=")[0]) && "bg-[#5b1a20] text-[#ffd7da]")}
           style={{ animationDelay: `${Math.min(i, 20) * 25}ms` }}>{l || " "}</div>)}</div></div>;
 }
 
 export function DiffView({ patch }: { patch: string }) {
   return <div className="code rp-scroll max-h-96 overflow-auto rounded-md border border-[var(--rp-border)] bg-[var(--rp-code-deep)] py-1 text-[#c3cbd5]">
-    {patch.split("\n").map((l, i) => <div key={i} className={cx("px-3",
+    {patch.split("\n").map((l, i) => <div key={i} data-diff={l.startsWith("+") && !l.startsWith("+++") ? "add" : l.startsWith("-") && !l.startsWith("---") ? "del" : undefined}
+      style={{ animationDelay: `${Math.min(i, 40) * 18}ms` }} className={cx("rp-reveal px-3",
       l.startsWith("+") && !l.startsWith("+++") && "bg-[#0f2a1e] text-[#8be0b3]",
       l.startsWith("-") && !l.startsWith("---") && "bg-[#2a1215] text-[#f3a1a6]",
       l.startsWith("@@") && "text-[#6aa8f0]")}>{l || " "}</div>)}</div>;
 }
 
 /* ---- confirmation dialog (promise based) ------------------------------------------------------- */
-type Pending = { title: string; body: ReactNode; confirm: string; danger: boolean; resolve: (b: boolean) => void };
+export type PromptField = { name: string; label: string; placeholder?: string; multiline?: boolean };
+type Pending = { title: string; body: ReactNode; confirm: string; danger: boolean; alert?: boolean; fields?: PromptField[];
+  resolve: (b: boolean, values?: Record<string, string>) => void };
 let pushConfirm: ((p: Pending) => void) | null = null;
 export function confirmAction(title: string, body: ReactNode, opts: { confirm?: string; danger?: boolean } = {}): Promise<boolean> {
   return new Promise((resolve) => {
@@ -130,18 +133,37 @@ export function confirmAction(title: string, body: ReactNode, opts: { confirm?: 
     pushConfirm({ title, body, confirm: opts.confirm ?? "Confirm", danger: opts.danger ?? true, resolve });
   });
 }
+/** Accessible replacement for window.prompt: every field is required; resolves null on cancel. */
+export function promptAction(title: string, body: ReactNode, fields: PromptField[], opts: { confirm?: string } = {}): Promise<Record<string, string> | null> {
+  return new Promise((resolve) => {
+    if (!pushConfirm) return resolve(null);
+    pushConfirm({ title, body, fields, confirm: opts.confirm ?? "Submit", danger: false, resolve: (b, v) => resolve(b ? v ?? {} : null) });
+  });
+}
+/** Accessible replacement for window.alert. */
+export function infoDialog(title: string, body: ReactNode): Promise<void> {
+  return new Promise((resolve) => {
+    if (!pushConfirm) return resolve();
+    pushConfirm({ title, body, confirm: "OK", danger: false, alert: true, resolve: () => resolve() });
+  });
+}
 export function ConfirmHost() {
   const [p, setP] = useState<Pending | null>(null);
-  useEffect(() => { pushConfirm = setP; return () => { pushConfirm = null; }; }, []);
+  const [vals, setVals] = useState<Record<string, string>>({});
+  useEffect(() => { pushConfirm = (x) => { setVals({}); setP(x); }; return () => { pushConfirm = null; }; }, []);
   if (!p) return null;
-  const done = (b: boolean) => { p.resolve(b); setP(null); };
+  const done = (b: boolean) => { p.resolve(b, vals); setP(null); };
+  const missing = (p.fields ?? []).some((f) => !(vals[f.name] ?? "").trim());
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onKeyDown={(e) => e.key === "Escape" && done(false)}>
     <div role="dialog" aria-modal="true" aria-label={p.title} className="w-[440px] rounded-md border border-[var(--rp-border-strong)] bg-[var(--rp-surface)] shadow-xl">
       <div className="border-b border-[var(--rp-border)] px-4 py-3 text-[13px] font-semibold">{p.title}</div>
-      <div className="px-4 py-3 text-[13px] text-[var(--rp-fg-2)]">{p.body}</div>
+      <div className="px-4 py-3 text-[13px] text-[var(--rp-fg-2)]">{p.body}
+        {(p.fields ?? []).map((f, i) => <label key={f.name} className="mt-3 block text-xs text-[var(--rp-muted)]">{f.label}
+          {f.multiline ? <textarea autoFocus={i === 0} aria-label={f.label} className="mt-1 block h-20 w-full rounded border px-2 py-1 text-[13px]" placeholder={f.placeholder} value={vals[f.name] ?? ""} onChange={(e) => setVals({ ...vals, [f.name]: e.target.value })} />
+            : <input autoFocus={i === 0} aria-label={f.label} className="mt-1 block h-8 w-full rounded border px-2 text-[13px]" placeholder={f.placeholder} value={vals[f.name] ?? ""} onChange={(e) => setVals({ ...vals, [f.name]: e.target.value })} />}</label>)}</div>
       <div className="flex justify-end gap-2 border-t border-[var(--rp-border)] px-4 py-2.5">
-        <Button variant="ghost" onClick={() => done(false)}>Cancel</Button>
-        <Button autoFocus variant={p.danger ? "danger" : "primary"} onClick={() => done(true)}>{p.confirm}</Button></div></div></div>;
+        {!p.alert && <Button variant="ghost" onClick={() => done(false)}>Cancel</Button>}
+        <Button autoFocus={!p.fields?.length} disabled={missing} variant={p.danger ? "danger" : "primary"} onClick={() => done(true)}>{p.confirm}</Button></div></div></div>;
 }
 
 /* ---- notifications ----------------------------------------------------------------------------- */

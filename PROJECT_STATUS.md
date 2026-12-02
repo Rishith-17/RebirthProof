@@ -1,6 +1,50 @@
 # RebirthProof: project status
 
-**Phase 5 (product experience) is complete. It changed only the frontend. The Playwright end-to-end suite passed 12/12 against a real backend and Docker workers in about 6 minutes.** The backend full suite was not re-run in Phase 5, because no backend file changed. The last backend run was the Phase 4 one: 125/125 on 2026-12-02. That re-run is deferred to Phase 6.
+**Phase 5.1 (Resurrection theme) is complete, on top of Phase 5. Both changed only the frontend.** See the results line below for the Playwright run. The backend full suite was not re-run, because no backend file changed. The last backend run was the Phase 4 one: 125/125 on 2026-12-02. That re-run is deferred to Phase 6.
+
+## Phase 5.1: Resurrection theme ("RebirthProof — The Resurrection Lab")
+Spec: [.kiro/specs/phase5-1-resurrection-theme](.kiro/specs/phase5-1-resurrection-theme/requirements.md).
+- **Theme:** `resurrection` is the default, and dark and light are kept. Choose it in Settings or the palette; the choice is stored in `rp.theme`.
+  - Palette: obsidian and midnight surfaces, ember accent (buttons use `#C2540A` for 4.5:1 contrast with white), amber, emerald for verified equality, crimson for real mismatches.
+  - Atmosphere is static: two glows, a faint grid, and scanlines on terminals only.
+- **Reconstruction chamber (Studio):**
+  - Rings move only while a `/convert` or `/twin/run` request is in flight.
+  - The core and stages show real response data: lines, rule count, mapped spans, run id, verdict and the mismatching keys.
+  - Recorded differential or hunt evidence is labelled "recorded … (not re-run)", with its age and its stale or current state.
+- **Feature visuals:** forensic marks on Autopsy, Security and Passport; recovered-rule dots in Business DNA; glowing nodes and lit impact edges in the Dependency Map.
+  - Ghost Rules: spectral fading, only for `missing`/`discovered` rule states.
+  - Bug Hunting: crimson anomaly marker on the minimal counterexample.
+  - Self-Healing: an ordered diff reveal.
+  - Mutation Testing: contained and escaped tags, taken from the real mutant status.
+  - Time Machine: a discrepancy timeline.
+  - Proof Passport: a dossier header.
+  - Deployment Guardian: a containment band plus a per-gate bar.
+- **State distinctness (all themes):** stale and missing are dashed, unsupported is dotted, waived is dashed and italic, and failed, disproven and unresolved are bold.
+- **Intro:** shows the tagline, appears only when the demo guide is opened, once per browser session, and can be skipped. It never delays startup. Opening the demo guide switches to the Resurrection theme.
+- **Dialogs:** the payroll correction notice and the business-owner approval now use in-app accessible modals (`infoDialog`, `promptAction`). The last `prompt`/`alert` calls are gone.
+- **Loading:** the Dependency Map (with `@xyflow/react`) is a lazy chunk of 189 kB. The main bundle dropped from 581 kB to 404 kB.
+- **Reduced motion:** disables every animation, including the rings, pulses, reveals, sweep, spectral fade and animated edges.
+- **Screenshots** in `docs/screenshots/`:
+
+  | Screen | File(s) |
+  |---|---|
+  | Command Center | `07b-command-center-engineering.png`, `07b-command-center-business.png` |
+  | Resurrection Studio | `07b-resurrection-studio.png`, `07b-studio-narrow.png`, `07b-studio-light.png` |
+  | Verification Lab | `07b-verification-lab.png` |
+  | Dependency Map | `07b-dependency-map.png` |
+  | Proof Passport | `04-proof-passport.png` |
+  | Deployment Guardian | `07b-deployment-guardian.png`, `08-stale-evidence-blocked.png` |
+  | Intro | `01-intro.png` |
+- **Playwright results (2026-12-02):**
+  - Full suite, once after completion: **10/12 passed in 11.8 min.** Two specs failed.
+    - `03` still asserted the old `<pre>` patch block, which is now the animated `DiffView`. The assertion was updated to check the diff's added and removed lines.
+    - `07b` themes caught a real bug: the Enter key that opened the intro from the palette also closed it. The intro now ignores keystrokes for 300 ms after opening.
+  - After the fixes, the two failing specs were re-run and passed (2/2, 3.4 min). `01` was re-run for the intro screenshot and passed (1/1).
+  - Every spec passed on its final run. The suite was not re-run end to end after these fixes.
+- **Limitations (5.1):**
+  - The intro rings are the only decorative motion not tied to a request.
+  - Theme styling of older panels goes through CSS hooks, so some legacy tables keep their plain layout.
+  - The light theme gets the chamber and state styling but not the atmosphere.
 
 ## Phase 5: product experience
 Spec: [.kiro/specs/phase5-experience](.kiro/specs/phase5-experience/requirements.md). Screenshots: [docs/screenshots](docs/screenshots).

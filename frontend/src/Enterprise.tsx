@@ -1,6 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
-import { Background, Controls, MiniMap, ReactFlow, type Edge, type Node } from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
+import { useEffect, useState } from "react";
 import { api, Project } from "./api";
 import { confirmAction } from "./ui";
 
@@ -9,10 +7,6 @@ type Run = (fn: () => Promise<void>) => Promise<void>;
 const btn = "inline-flex h-8 items-center whitespace-nowrap rounded border border-transparent bg-[var(--rp-accent)] px-3 text-[13px] font-medium text-white hover:bg-[var(--rp-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45";
 const card = "rounded-md border border-[var(--rp-border)] bg-[var(--rp-surface)] p-4 text-[13px] space-y-2";
 const pre = "code max-h-96 overflow-auto rounded border border-[var(--rp-border)] bg-[var(--rp-code-deep)] p-2 text-xs text-[#c3cbd5]";
-const PANELS = ["Dependency Map", "Ask Your Legacy", "Documentation", "Planner", "Security", "API Playground",
-  "Generated App", "Adaptive Tests", "Jobs & AI"] as const;
-const COLS: Record<string, number> = { paragraph: 0, rule: 1, condition: 2, data: 3, output: 4 };
-const COLORS: Record<string, string> = { paragraph: "#c7d2fe", rule: "#fde68a", condition: "#fbcfe8", data: "#bbf7d0", output: "#fecaca" };
 
 export function Picker({ p, fid, setFid }: { p: Project; fid: number | null; setFid: (n: number) => void }) {
   const files = p.files.filter((f) => f.language === "cobol");
@@ -24,59 +18,6 @@ export function Picker({ p, fid, setFid }: { p: Project; fid: number | null; set
 export function Cite({ c }: { c: any }) {
   return c.type === "source" ? <span className="rounded bg-sky-100 px-1 font-mono">{c.file}:{c.start_line}-{c.end_line}</span>
     : <span className="rounded bg-amber-100 px-1 font-mono">{c.table}#{c.id}</span>;
-}
-
-export function DependencyMap({ p, fid, run }: { p: Project; fid: number; run: Run }) {
-  const [g, setG] = useState<any>(null);
-  const [kinds, setKinds] = useState<Record<string, boolean>>({ paragraph: true, data: true, output: true, condition: false, rule: false });
-  const [sel, setSel] = useState<string | null>(null);
-  const [impact, setImpact] = useState<any>(null);
-  const [src, setSrc] = useState<string[]>([]);
-  useEffect(() => { run(async () => { setG(await api.get(`/api/projects/${p.id}/graph?file_id=${fid}`)); setSrc((await api.get<any>(`/api/projects/${p.id}/files/${fid}`)).text.split("\n")); }); }, [fid]);
-  const { nodes, edges } = useMemo(() => {
-    if (!g) return { nodes: [] as Node[], edges: [] as Edge[] };
-    const rows: Record<string, number> = {};
-    const keep = g.nodes.filter((n: any) => kinds[n.kind]).sort((a: any, b: any) => (a.line ?? 0) - (b.line ?? 0));
-    const hl = new Set<string>(impact ? [impact.node, ...impact.downstream.data, ...impact.downstream.outputs, ...impact.downstream.rules, ...impact.downstream.conditions] : []);
-    const up = new Set<string>(impact ? [...impact.upstream.data, ...impact.upstream.paragraphs] : []);
-    const nodes: Node[] = keep.map((n: any) => {
-      const r = (rows[n.kind] = (rows[n.kind] ?? -1) + 1);
-      return { id: n.id, position: { x: COLS[n.kind] * 240, y: r * 46 }, data: { label: n.label },
-        style: { background: COLORS[n.kind], fontSize: 11, width: 200, border: n.id === sel ? "3px solid #111" : hl.has(n.id) ? "2px solid #dc2626" : up.has(n.id) ? "2px dashed #2563eb" : "1px solid #94a3b8" } };
-    });
-    const ids = new Set(nodes.map((n) => n.id));
-    const edges: Edge[] = g.edges.filter((e: any) => ids.has(e.source) && ids.has(e.target) && e.kind !== "GOVERNS" && e.kind !== "FALLS_THROUGH")
-      .map((e: any, i: number) => ({ id: `e${i}`, source: e.source, target: e.target, label: e.kind.toLowerCase(), labelStyle: { fontSize: 8 },
-        animated: e.kind === "PERFORMS", style: { stroke: e.kind === "PERFORMS" ? "#4f46e5" : e.kind === "DISPLAYS" ? "#dc2626" : "#94a3b8" } }));
-    return { nodes, edges };
-  }, [g, kinds, impact, sel]);
-  const node = g?.nodes.find((n: any) => n.id === sel);
-  const click = (id: string) => run(async () => { setSel(id); setImpact(await api.get(`/api/projects/${p.id}/graph/impact?file_id=${fid}&node=${encodeURIComponent(id)}`)); });
-  if (!g) return null;
-  return <div className="space-y-2">
-    <div className="flex flex-wrap items-center gap-3 text-xs">
-      <span>{g.stats.nodes} nodes · {g.stats.edges} edges · migration order (callees first): <b>{g.migration_order.join(" → ")}</b></span>
-      {Object.keys(kinds).map((k) => <label key={k}><input type="checkbox" checked={kinds[k]} onChange={(e) => setKinds({ ...kinds, [k]: e.target.checked })} /> {k}</label>)}
-      <span className="text-slate-500">External modules: {g.external_modules.status}</span>
-    </div>
-    <div className="grid grid-cols-[1fr_360px] gap-3">
-      <div className="h-[560px] rounded border"><ReactFlow nodes={nodes} edges={edges} fitView onNodeClick={(_, n) => click(n.id)} minZoom={0.1}><Background /><Controls /><MiniMap /></ReactFlow></div>
-      <div className="space-y-2 text-xs">
-        {!node && <p className="text-slate-500">Click a node to see its source and change impact. Red = downstream (affected), blue dashed = upstream (depends on).</p>}
-        {node && <>
-          <div className="font-semibold">{node.id} <span className="text-slate-500">line {node.line}{node.end_line ? `-${node.end_line}` : ""}</span></div>
-          <pre className={pre}>{src.slice((node.line ?? 1) - 1, node.end_line ?? node.line ?? 1).join("\n")}</pre>
-          {impact && <div>
-            <div><b>Change impact (downstream)</b></div>
-            <div>Outputs: {impact.downstream.outputs.map((x: string) => x.split(":")[1]).join(", ") || "none"}</div>
-            <div>Data: {impact.downstream.data.map((x: string) => x.split(":")[1]).join(", ") || "none"}</div>
-            <div>Rules: {impact.downstream.rules.map((x: string) => x.split(":")[1]).join(", ") || "none"}</div>
-            <div className="mt-1"><b>Upstream</b>: {[...impact.upstream.data, ...impact.upstream.paragraphs].map((x: string) => x.split(":")[1]).join(", ") || "none"}</div>
-            <div className="mt-1 text-slate-500">{impact.method}</div></div>}
-        </>}
-      </div>
-    </div>
-  </div>;
 }
 
 export function Ask({ p, run, initial }: { p: Project; run: Run; initial?: string }) {
@@ -250,25 +191,5 @@ export function JobsAI({ p, fid, run }: { p: Project; fid: number; run: Run }) {
       {inv && <div className="text-xs"><b>{inv.answer_source}</b> · tool calls: {inv.tool_calls.map((t: any) => t.tool).join(", ")}<pre className="whitespace-pre-wrap rounded bg-slate-50 p-2">{inv.answer}</pre>
         {inv.plan && <div>Planner: {inv.plan.action} ({inv.plan.reasons.join("; ")})</div>}</div>}
     </div>
-  </div>;
-}
-
-export default function Enterprise({ p, run }: { p: Project; run: Run }) {
-  const [panel, setPanel] = useState<(typeof PANELS)[number]>("Dependency Map");
-  const [fid, setFid] = useState<number | null>(null);
-  return <div className="space-y-3">
-    <div className={card + " flex flex-wrap items-center gap-2"}><Picker p={p} fid={fid} setFid={setFid} />
-      {PANELS.map((x) => <button key={x} onClick={() => setPanel(x)} className={`rounded px-2 py-1 text-xs ${panel === x ? "bg-slate-900 text-white" : "border"}`}>{x}</button>)}</div>
-    {fid !== null && <>
-      {panel === "Dependency Map" && <DependencyMap p={p} fid={fid} run={run} />}
-      {panel === "Ask Your Legacy" && <Ask p={p} run={run} />}
-      {panel === "Documentation" && <Docs p={p} fid={fid} run={run} />}
-      {panel === "Planner" && <Planner p={p} fid={fid} run={run} />}
-      {panel === "Security" && <Security p={p} run={run} />}
-      {panel === "API Playground" && <ApiPlayground p={p} fid={fid} run={run} />}
-      {panel === "Generated App" && <GeneratedApp p={p} fid={fid} run={run} />}
-      {panel === "Adaptive Tests" && <Adaptive p={p} fid={fid} run={run} />}
-      {panel === "Jobs & AI" && <JobsAI p={p} fid={fid} run={run} />}
-    </>}
   </div>;
 }

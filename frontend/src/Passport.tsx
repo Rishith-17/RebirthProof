@@ -52,7 +52,9 @@ export default function PassportViewer() {
     {!P && !building && <Empty title="No passport built in this view">
       Choose a candidate and build. The passport only includes evidence already recorded for that exact candidate hash; missing evidence is listed as a risk, never filled in.</Empty>}
 
-    {P && <div className="space-y-3" data-testid="passport-view">
+    {P && <div className="rp-dossier space-y-3" data-testid="passport-view">
+      <div className="rp-dossier-head" aria-hidden="true"><span>Resurrection evidence dossier</span><span>case {P.subject.program_id} · {P.subject.candidate}</span>
+        <span>sealed {P.integrity.content_sha256.slice(0, 12)}…</span></div>
       <Notice tone="warn"><b>Disclaimer.</b> {P.disclaimer}</Notice>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <Badge tone="accent">passport #{id}</Badge><span className="text-[var(--rp-muted)]">v{P.passport_version}</span>

@@ -1,15 +1,17 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api, Project, Rule } from "./api";
 import { Autopsy, Conversion, Rules, Runs, Twin } from "./Core";
 import Verification from "./Verification";
-import { Adaptive, ApiPlayground, Ask, DependencyMap, Docs, GeneratedApp, JobsAI, Planner, Security } from "./Enterprise";
+import { Adaptive, ApiPlayground, Ask, Docs, GeneratedApp, JobsAI, Planner, Security } from "./Enterprise";
 import { DataMigration, HistoryPanel, Impact, InventoryDemo, PolicyManager, Readiness, TimeMachine } from "./Business";
 import CommandCenter from "./CommandCenter";
 import Studio from "./Studio";
 import PassportViewer from "./Passport";
 import DemoGuide from "./Demo";
+import Intro from "./Intro";
+const DependencyMap = lazy(() => import("./DepMap")); // @xyflow/react is loaded only when the map opens
 import { GROUPS, hashFor, parseHash, Route, RouteId, ROUTES, routeKey } from "./routes";
-import { ago, Badge, Button, ConfirmHost, cx, Empty, Evidence, Kbd, Notice, notify, PageHeader, Panel, useNotes } from "./ui";
+import { ago, Badge, Button, ConfirmHost, cx, Empty, Evidence, Kbd, Notice, notify, PageHeader, Panel, Skeleton, useNotes } from "./ui";
 
 type Health = { execution: { isolated: boolean; mode: string; java_worker?: boolean }; mode: string };
 export type Ctx = {
@@ -31,6 +33,8 @@ export const AppCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useApp = () => useContext(AppCtx);
 
 const store = { get: (k: string, d: string) => localStorage.getItem(`rp.${k}`) ?? d, set: (k: string, v: string) => localStorage.setItem(`rp.${k}`, v) };
+export const THEMES = [["resurrection", "Resurrection"], ["dark", "Dark"], ["light", "Light"]] as const;
+const validTheme = (t: string) => (THEMES.some(([id]) => id === t) ? t : "resurrection");
 
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
@@ -39,7 +43,8 @@ export default function App() {
   const [loc, setLoc] = useState(parseHash(location.hash));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [theme, setTheme] = useState(store.get("theme", "dark"));
+  const [theme, setTheme] = useState(validTheme(store.get("theme", "resurrection")));
+  const [intro, setIntro] = useState(false);
   const [collapsed, setCollapsed] = useState(store.get("sidebar", "open") === "collapsed");
   const [palette, setPalette] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -87,6 +92,11 @@ export default function App() {
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
   }, []);
 
+  // Demo mode: Resurrection theme automatically, plus the intro once per browser session. Verification results are untouched.
+  const openDemo = () => {
+    setDemo(true); store.set("demo", "on"); setTheme("resurrection");
+    if (sessionStorage.getItem("rp.intro") !== "seen") { sessionStorage.setItem("rp.intro", "seen"); setIntro(true); }
+  };
   const ctx: Ctx = { project, projects, health, refresh, open, loadDemo, run, busy, go, target, setTarget, replayId, setReplayId,
     jobsTick, watchJobs: () => setJobsTick((t) => t + 1) };
   const route = ROUTES.find((r) => r.id === loc.id && (r.anchor ?? undefined) === (loc.anchor ?? undefined)) ?? ROUTES.find((r) => r.id === loc.id)!;
@@ -96,20 +106,21 @@ export default function App() {
       <Sidebar collapsed={collapsed} setCollapsed={(c) => { setCollapsed(c); store.set("sidebar", c ? "collapsed" : "open"); }} current={route} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar route={route} onPalette={() => setPalette(true)} onSettings={() => setSettings(true)} demo={demo}
-          onDemo={() => { setDemo(!demo); store.set("demo", demo ? "off" : "on"); }} />
+          onDemo={() => { if (!demo) openDemo(); else { setDemo(false); store.set("demo", "off"); } }} />
         <div className="flex min-h-0 flex-1">
           <main className="rp-scroll min-w-0 flex-1 overflow-y-auto px-6 py-5">
             {error && <div className="mb-3"><Notice tone="bad"><b>Error.</b> {error} <button className="ml-2 underline" onClick={() => setError(null)}>dismiss</button></Notice></div>}
             {busy && <div className="fixed bottom-4 left-1/2 z-40 -translate-x-1/2 rounded border border-[var(--rp-border-strong)] bg-[var(--rp-surface)] px-3 py-1.5 text-xs text-[var(--rp-muted)] shadow-lg">
               <span className="mr-2 inline-block h-2 w-2 animate-pulse rounded-full bg-[var(--rp-accent)]" />Working in isolated workers… the UI stays usable.</div>}
-            <Page id={loc.id} q={loc.q} />
+            <Suspense fallback={<Panel><Skeleton lines={6} /></Panel>}><Page id={loc.id} q={loc.q} /></Suspense>
           </main>
           {demo && <DemoGuide onClose={() => { setDemo(false); store.set("demo", "off"); }} />}
         </div>
       </div>
-      {palette && <Palette onClose={() => setPalette(false)} theme={theme} setTheme={setTheme} openDemo={() => { setDemo(true); store.set("demo", "on"); }} />}
+      {palette && <Palette onClose={() => setPalette(false)} theme={theme} setTheme={setTheme} openDemo={openDemo} playIntro={() => setIntro(true)} />}
       {settings && <Settings onClose={() => setSettings(false)} theme={theme} setTheme={setTheme} />}
       <ConfirmHost />
+      {intro && <Intro onDone={() => setIntro(false)} />}
     </div>
   </AppCtx.Provider>;
 }
@@ -125,7 +136,21 @@ function NeedProject() {
 
 function cobolId(p: Project) { return p.files.find((f) => f.language === "cobol")?.id ?? null; }
 
+/* Resurrection-theme section labels (hidden in the dark and light themes); feature names stay unchanged. */
+const KICKER: Partial<Record<RouteId, string>> = {
+  command: "Mission control", autopsy: "Forensic examination", dna: "Recovered intelligence", ask: "Interrogate the archive",
+  depmap: "Neural map of the legacy", docs: "Recovered knowledge", planner: "Resurrection plan", security: "Forensic security sweep",
+  studio: "Reconstruction chamber", targets: "Source-to-target trace", api: "Living interface", app: "Reanimated interface",
+  datamig: "Data transfusion", lab: "Proof laboratory", twin: "Twin execution", adaptive: "Survivor investigation", jobs: "Experiment queue",
+  timemachine: "Historical investigation", impact: "Measured consequences", policies: "Codified intent", inventory: "Stateful specimen",
+  history: "Chronicle", passport: "Evidence dossier", guardian: "Containment gate", runs: "Evidence vault",
+};
 function Page({ id, q }: { id: RouteId; q?: string }) {
+  return <div className="rp-feature" data-feature={id} key={id}>
+    {KICKER[id] && <div className="rp-kicker" aria-hidden="true">{KICKER[id]}</div>}
+    <PageBody id={id} q={q} /></div>;
+}
+function PageBody({ id, q }: { id: RouteId; q?: string }) {
   const app = useApp();
   const { project: p, run, replayId, setReplayId } = app;
   const [latestReplay, setLatestReplay] = useState<number | null>(null);
@@ -230,8 +255,9 @@ function Sidebar({ collapsed, setCollapsed, current }: { collapsed: boolean; set
   const [menu, setMenu] = useState(false);
   return <aside className={cx("flex shrink-0 flex-col border-r border-[var(--rp-border)] bg-[var(--rp-surface)] transition-[width] duration-150", collapsed ? "w-12" : "w-60")}>
     <div className="flex h-11 items-center gap-2 border-b border-[var(--rp-border)] px-3">
-      <div className="grid h-6 w-6 shrink-0 place-items-center rounded-sm bg-[var(--rp-accent)] font-mono text-[11px] font-bold text-white">RP</div>
-      {!collapsed && <span className="text-[13px] font-semibold tracking-tight">RebirthProof</span>}
+      <div className="rp-logo grid h-6 w-6 shrink-0 place-items-center rounded-sm bg-[var(--rp-accent)] font-mono text-[11px] font-bold text-white">RP</div>
+      {!collapsed && <span className="min-w-0 leading-tight"><span className="block text-[13px] font-semibold tracking-tight">RebirthProof</span>
+        <span className="rp-brand-sub block truncate text-[10px] text-[var(--rp-muted)]">The Resurrection Lab</span></span>}
       <button aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} className="ml-auto text-[var(--rp-muted)] hover:text-[var(--rp-fg)]" onClick={() => setCollapsed(!collapsed)}>{collapsed ? "»" : "«"}</button>
     </div>
     {!collapsed && <div className="relative border-b border-[var(--rp-border)] p-2">
@@ -303,14 +329,15 @@ function GlobalSearch() {
   </div>;
 }
 
-function Palette({ onClose, theme, setTheme, openDemo }: { onClose: () => void; theme: string; setTheme: (t: string) => void; openDemo: () => void }) {
+function Palette({ onClose, theme, setTheme, openDemo, playIntro }: { onClose: () => void; theme: string; setTheme: (t: string) => void; openDemo: () => void; playIntro: () => void }) {
   const { go, run, loadDemo } = useApp();
   const idx = useSearchIndex();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const actions = [
     { label: "Open demo guide", keys: "demo guide tour competition", act: openDemo },
-    { label: `Switch to ${theme === "dark" ? "light" : "dark"} theme`, keys: "theme dark light", act: () => setTheme(theme === "dark" ? "light" : "dark") },
+    ...THEMES.filter(([id]) => id !== theme).map(([id, l]) => ({ label: `Use ${l} theme`, keys: `theme ${id} appearance`, act: () => setTheme(id) })),
+    { label: "Play intro", keys: "intro cinematic tagline resurrection", act: playIntro },
     ...(["wholesale", "payroll", "inventory", "security"] as DemoKind[]).map((k) => ({ label: `Open ${k} demo project`, keys: `open load demo ${k}`, act: () => run(async () => { await loadDemo(k); go("command"); }) })),
   ];
   const items = [
@@ -376,7 +403,7 @@ function Settings({ onClose, theme, setTheme }: { onClose: () => void; theme: st
     <div role="dialog" aria-label="Settings" className="w-[460px] rounded-md border border-[var(--rp-border-strong)] bg-[var(--rp-surface)] shadow-2xl" onClick={(e) => e.stopPropagation()}>
       <div className="border-b border-[var(--rp-border)] px-4 py-3 text-[13px] font-semibold">Settings</div>
       <div className="space-y-4 px-4 py-4 text-[13px]">
-        <div className="flex items-center justify-between"><span>Theme</span><div className="flex gap-1">{["dark", "light"].map((t) => <Button key={t} size="sm" variant={theme === t ? "primary" : "secondary"} onClick={() => setTheme(t)}>{t}</Button>)}</div></div>
+        <div className="flex items-center justify-between"><span>Theme</span><div className="flex gap-1">{THEMES.map(([t, l]) => <Button key={t} size="sm" data-testid={`theme-${t}`} variant={theme === t ? "primary" : "secondary"} onClick={() => setTheme(t)}>{l}</Button>)}</div></div>
         <div className="flex items-center justify-between"><span>Execution</span><span className="text-xs text-[var(--rp-muted)]">{health ? `${health.execution.mode}${health.execution.java_worker ? " · Java worker ready" : ""}` : "unknown"}</span></div>
         <div className="flex items-center justify-between"><span>AI mode</span><span className="text-xs text-[var(--rp-muted)]">{health?.mode ?? "unknown"} (configure on the server; see Jobs & Modes)</span></div>
         <Notice tone="warn"><b>Identity.</b> Approvals, waivers and releases record a typed name and a self-declared role. This is local demo mode, not authenticated enterprise authorization (no RBAC).</Notice>

@@ -18,6 +18,14 @@ test("Python and Java target selection: resurrect, trace mapping, execute both s
     await expect(page.getByTestId("studio-candidate")).toHaveValue(`generated:${t}`);
     await page.getByTestId("run-both").click();
     await expect(page.getByTestId("run-verdict")).toContainText("outputs identical");
+    // the chamber mirrors the real responses: conversion spans, live run id, verdict, rings at rest once idle
+    const chamber = page.getByTestId("chamber");
+    await expect(chamber).toHaveAttribute("data-phase", "idle");
+    await expect(chamber).toHaveAttribute("data-verdict", "ok");
+    await expect(page.getByTestId("stage-code")).toContainText(/\d+ mapped spans/);
+    await expect(page.getByTestId("stage-run")).toContainText(/run #\d+, live/);
+    await expect(page.getByTestId("stage-verdict")).toContainText("identical on this input only");
+    expect(await chamber.locator(".rp-ring-1").evaluate((e) => getComputedStyle(e).animationName)).toBe("none");
     await shot(page, `02-studio-${t}`);
     expect(lang).toBeTruthy();
   }

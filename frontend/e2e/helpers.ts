@@ -21,12 +21,13 @@ export async function demoProject(request: APIRequestContext, kind: Kind): Promi
 }
 export const fileId = (p: Proj, name: string) => p.files.find((f) => f.path.endsWith(name))!.id;
 
-export async function openApp(page: Page, p: Proj | null, hash = "#/command", theme = "dark") {
-  await page.addInitScript(([id, t]) => {
+export async function openApp(page: Page, p: Proj | null, hash = "#/command", theme = "resurrection", intro = false) {
+  await page.addInitScript(([id, t, i]) => {
     if (id) localStorage.setItem("rp.project", id);
     localStorage.setItem("rp.theme", t);
     localStorage.setItem("rp.demo", "off");
-  }, [p?.id ?? "", theme]);
+    if (i !== "show") sessionStorage.setItem("rp.intro", "seen"); // the intro is covered by the primary demo spec only
+  }, [p?.id ?? "", theme, intro ? "show" : "skip"]);
   await page.goto("/" + hash);
   if (p) await expect(page.getByTestId("project-switcher")).toContainText(p.name.slice(0, 20));
 }

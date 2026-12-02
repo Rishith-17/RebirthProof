@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import { api, Diff, Project } from "./api";
-import { confirmAction } from "./ui";
+import { confirmAction, DiffView, infoDialog, promptAction } from "./ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Run = (fn: () => Promise<void>) => Promise<void>;
@@ -61,13 +61,13 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
     </div>
 
     <div className={card}>
-      <h2 id="vl-hunt" className="scroll-mt-16 font-semibold">1 · Counterexample investigation (bug hunt)</h2>
+      <div className="rp-kicker" aria-hidden="true">Anomaly detection</div><h2 id="vl-hunt" className="scroll-mt-16 font-semibold">1 · Counterexample investigation (bug hunt)</h2>
       <p className="text-xs text-slate-500">Boundary values + Hypothesis-generated + precision + invalid inputs, one batched worker run per side, then minimisation.</p>
       <button className={btn} disabled={!fid} onClick={() => run(async () => setHunt(await post("hunt")))}>Hunt for bugs</button>
       {hunt && <div className="space-y-2 text-sm">
         <div><b>{hunt.summary.verdict}</b> · {hunt.summary.cases} cases · origins {JSON.stringify(hunt.summary.origins)}</div>
         <div className="flex flex-wrap gap-2 text-xs">{Object.entries(hunt.summary.outcomes).map(([k, v]) => <span key={k} className="rounded bg-slate-100 px-2">{k}: {String(v)}</span>)}</div>
-        {hunt.minimal && <div className="rounded border border-red-300 p-2">
+        {hunt.minimal && <div className="rp-anomaly rounded border border-red-300 p-2" data-testid="hunt-anomaly">
           <div className="font-semibold">Minimal counterexample ({hunt.minimal.rounds} minimisation rounds)</div>
           <div className="code text-xs">{Object.entries(hunt.minimal.inputs).map(([k, v]) => `${k}=${v}`).join("  ")}</div>
           <DiffTable diffs={hunt.minimal.diffs} />
@@ -78,7 +78,7 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
     </div>
 
     <div className={card}>
-      <h2 id="vl-formal" className="scroll-mt-16 font-semibold">2 · Mathematical verification (bounded Z3)</h2>
+      <div className="rp-kicker" aria-hidden="true">Proof chamber</div><h2 id="vl-formal" className="scroll-mt-16 font-semibold">2 · Mathematical verification (bounded Z3)</h2>
       <button className={btn} disabled={!fid} onClick={() => run(async () => setFormal(await post("formal")))}>Run symbolic check</button>
       {formal && <div className="space-y-1 text-sm">
         <div>Status <b className={formal.status === "UNSAT" ? "text-emerald-700" : formal.status === "SAT" ? "text-red-700" : "text-amber-700"}>{formal.status}</b> · {formal.solver} · paths {JSON.stringify(formal.paths)} · {formal.pairs_checked} pairs · {formal.duration_ms} ms {formal.cached ? "(cached)" : ""}</div>
@@ -97,7 +97,7 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
     </div>
 
     <div className={card}>
-      <h2 id="vl-repair" className="scroll-mt-16 font-semibold">3 · Repair review (self-healing)</h2>
+      <div className="rp-kicker" aria-hidden="true">Self-healing</div><h2 id="vl-repair" className="scroll-mt-16 font-semibold">3 · Repair review (self-healing)</h2>
       <p className="text-xs text-slate-500">Deterministic operator/constant patches only, at most 2 attempts per defect; each is re-tested on failing cases, the 1001-case regression set and the symbolic check. Nothing is accepted without approval.</p>
       <button className={btn} disabled={!fid} onClick={() => run(async () => { setRep(await post("repairs")); await loadRepairs(); })}>Propose repair</button>
       {rep && <div className="text-sm">Status <b>{rep.status}</b>{rep.defect && <> · defect {rep.defect.rule_id} ({rep.defect.condition}) · lines {rep.localised_lines?.join(",")}</>} · AI fallback {rep.ai_fallback}</div>}
@@ -106,7 +106,7 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
           <td>{r.evidence.failing_cases && `fixed ${r.evidence.failing_cases.now_matching}/${r.evidence.failing_cases.rerun}`} {r.evidence.regression && `· regression ${r.evidence.regression.mismatches}/${r.evidence.regression.cases} mismatches`} {r.evidence.symbolic && `· symbolic ${r.evidence.symbolic.status}`}</td>
           <td><button className="underline" onClick={() => run(async () => setRepDetail(await api.get(`/api/projects/${p.id}/repairs/${r.id}`)))}>review</button></td></tr>)}</tbody></table>
       {repDetail && <div className="space-y-2">
-        <pre className={pre}>{repDetail.patch}</pre>
+        <div data-testid="repair-diff"><DiffView patch={repDetail.patch} /></div>
         <div className="flex items-center gap-2 text-sm">
           <input placeholder="Approver name" className="rounded border px-2 py-1" value={approver} onChange={(e) => setApprover(e.target.value)} />
           <button className={btn} disabled={!approver || repDetail.status !== "proposed"} onClick={() => run(async () => { if (!(await confirmAction(`Approve repair #${repDetail.id}?`, `The patched candidate becomes the accepted candidate for ${repDetail.target}. Recorded as ${approver} (local demo identity, not authenticated).`, { confirm: "Approve repair", danger: false }))) return; setRepDetail(await api.post(`/api/projects/${p.id}/repairs/${repDetail.id}/decision`, { decision: "approve", approver, role: "reviewer", note: "approved in UI" })); await loadRepairs(); })}>Approve</button>
@@ -118,14 +118,14 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
     </div>
 
     <div className={card}>
-      <h2 id="vl-coverage" className="scroll-mt-16 font-semibold">4 · Business-rule coverage (Ghost Rule Detector)</h2>
+      <div className="rp-kicker" aria-hidden="true">Spectral rule scan</div><h2 id="vl-coverage" className="scroll-mt-16 font-semibold">4 · Business-rule coverage (Ghost Rule Detector)</h2>
       <p className="text-xs text-slate-500">Uses the latest differential/hunt run and symbolic result for this exact candidate. A mapping alone is never behavioural verification.</p>
       <button className={btn} disabled={!fid} onClick={() => run(async () => setCov(await api.get(`/api/projects/${p.id}/coverage?file_id=${fid}&candidate=${encodeURIComponent(cand)}`)))}>Analyse rule coverage</button>
       {cov && <div className="text-sm">
-        <div className="flex flex-wrap gap-2 text-xs">{Object.entries(cov.counts).map(([k, v]) => <span key={k} className={`rounded px-2 ${STATE_COLORS[k]}`}>{k}: {String(v)}</span>)}</div>
+        <div className="flex flex-wrap gap-2 text-xs">{Object.entries(cov.counts).map(([k, v]) => <span key={k} data-ev={k} className={`rounded px-2 ${STATE_COLORS[k]}`}>{k}: {String(v)}</span>)}</div>
         <table className="mt-2 w-full text-xs"><tbody>{cov.rules.map((r: any) => <Fragment key={r.rule_id}>
           <tr className="cursor-pointer border-t align-top hover:bg-slate-50" onClick={() => setOpenRule(openRule === r.rule_id ? null : r.rule_id)}>
-            <td className="font-mono">{r.rule_id}</td><td><span className={`rounded px-2 ${STATE_COLORS[r.state]}`}>{r.state}</span></td>
+            <td className="font-mono">{r.rule_id}</td><td><span data-ev={r.state} className={`rounded px-2 ${STATE_COLORS[r.state]}`}>{r.state}</span></td>
             <td className="font-mono">{r.condition}</td><td className="text-amber-800">{r.flags.join("; ")}</td></tr>
           {openRule === r.rule_id && <tr><td colSpan={4} className="bg-slate-50 p-2">
             <div><b>COBOL</b> {r.evidence_chain.cobol.file}:{r.evidence_chain.cobol.start_line}-{r.evidence_chain.cobol.end_line}</div>
@@ -139,31 +139,31 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
     </div>
 
     <div className={card}>
-      <h2 id="vl-policy" className="scroll-mt-16 font-semibold">5 · Legacy policy violations (independent business policy)</h2>
+      <div className="rp-kicker" aria-hidden="true">Inherited curses</div><h2 id="vl-policy" className="scroll-mt-16 font-semibold">5 · Legacy policy violations (independent business policy)</h2>
       {!hasPolicy && <p className="text-xs text-slate-500">This project has no approved policy (.json). Load the payroll demo to see this panel in action.</p>}
       <button className={btn} disabled={!fid || !hasPolicy} onClick={() => run(async () => setPol(await post("policy", { file_id: fid, candidates: [cand, ...(cand.startsWith("generated:") ? [cand === "generated:java" ? "generated:python" : "generated:java"] : [])] })))}>Evaluate against policy</button>
       {pol && <div className="text-sm">
         <div className="text-xs">Policy {pol.policy_id} · {pol.cases} cases · original violations: {Object.entries(pol.original.results).map(([k, v]: any) => `${k} ${v.violations}/${v.applicable}`).join(", ")}</div>
         {pol.candidates.map((c: any) => <div key={c.candidate} className="mt-2"><div className="font-semibold">{c.candidate} · identical to original on {c.matches_original_cases}/{pol.cases} cases</div>
           <ul className="text-xs">{c.findings.map((f: any) => <li key={f.assertion}><span className={CLS_COLORS[f.classification]}>{f.classification}</span> · {f.assertion}: {f.statement} (orig {f.original_violations}, cand {f.candidate_violations}){f.needs_business_owner_approval && " · needs business-owner approval"}
-            {f.classification === "inherited-legacy-defect" && <button className="ml-2 underline" onClick={() => run(async () => { const r = await post("policy/correction", { file_id: fid, candidate: c.candidate.startsWith("generated:") ? cand : c.candidate, assertion: f.assertion }); await loadRepairs(); alert(`Correction created as ${r.candidate}; it stays 'unresolved' until a business owner approves it.`); })}>propose correction</button>}
-            {f.needs_business_owner_approval && <button className="ml-2 underline" onClick={() => run(async () => { const who = prompt("Business owner name"); const note = prompt("Justification"); if (who && note) { await post("policy/approve", { assertion: f.assertion, candidate_sha256: c.candidate_sha256, approver: who, role: "business-owner", note }); setPol(await post("policy", { file_id: fid, candidates: [cand] })); } })}>business-owner approval</button>}</li>)}</ul></div>)}
+            {f.classification === "inherited-legacy-defect" && <button className="ml-2 underline" onClick={() => run(async () => { const r = await post("policy/correction", { file_id: fid, candidate: c.candidate.startsWith("generated:") ? cand : c.candidate, assertion: f.assertion }); await loadRepairs(); await infoDialog("Correction proposed", <>Created as <code>{r.candidate}</code>. It stays <b>unresolved</b> until a business owner approves it.</>); })}>propose correction</button>}
+            {f.needs_business_owner_approval && <button className="ml-2 underline" onClick={() => run(async () => { const v = await promptAction(`Business-owner approval for ${f.assertion}`, "Records an intentional change to this policy assertion. Local demo identity: the name is typed, not authenticated.", [{ name: "who", label: "Business owner name" }, { name: "note", label: "Justification", multiline: true }], { confirm: "Record approval" }); const who = v?.who.trim(); const note = v?.note.trim(); if (who && note) { await post("policy/approve", { assertion: f.assertion, candidate_sha256: c.candidate_sha256, approver: who, role: "business-owner", note }); setPol(await post("policy", { file_id: fid, candidates: [cand] })); } })}>business-owner approval</button>}</li>)}</ul></div>)}
         {Object.keys(pol.examples).length > 0 && <details className="text-xs"><summary className="cursor-pointer">Example violating cases</summary><pre className={pre}>{JSON.stringify(pol.examples, null, 1)}</pre></details>}
       </div>}
     </div>
 
     <div className={card}>
-      <h2 id="vl-mutation" className="scroll-mt-16 font-semibold">6 · Mutation testing</h2>
+      <div className="rp-kicker" aria-hidden="true">Controlled experiment</div><h2 id="vl-mutation" className="scroll-mt-16 font-semibold">6 · Mutation testing</h2>
       <button className={btn} disabled={!fid} onClick={() => run(async () => setMut(await post("mutation", { ...body, limit: 30 })))}>Run mutation tests (30 mutants)</button>
       {mut && <div className="text-sm">
         <div>Score <b>{mut.summary.mutation_score ?? "n/a"}</b> = killed {mut.summary.counts.killed} / ({mut.summary.counts.killed} + survived {mut.summary.counts.survived}); invalid {mut.summary.counts.invalid} and timed-out {mut.summary.counts["timed-out"]} excluded · {mut.summary.mutants_selected} of {mut.summary.mutants_enumerated} mutants · suite {mut.summary.suite_cases} cases</div>
         <div className="text-xs text-slate-500">{mut.summary.score_definition}</div>
-        <table className="mt-1 w-full text-xs"><tbody>{mut.mutants.map((m: any) => <tr key={m.id} className="border-t"><td>L{m.line}</td><td>{m.op}</td><td className="font-mono">{m.description}</td><td className={m.status === "survived" ? "text-amber-700 font-semibold" : ""}>{m.status}</td><td>{m.killed_by ? `${m.killed_by.case} (${m.killed_by.reason})` : m.reason ?? ""}</td></tr>)}</tbody></table>
+        <table className="mt-1 w-full text-xs"><tbody>{mut.mutants.map((m: any) => <tr key={m.id} className="border-t"><td>L{m.line}</td><td>{m.op}</td><td className="font-mono">{m.description}</td><td data-mut={m.status} className={m.status === "survived" ? "text-amber-700 font-semibold" : ""}>{m.status}</td><td>{m.killed_by ? `${m.killed_by.case} (${m.killed_by.reason})` : m.reason ?? ""}</td></tr>)}</tbody></table>
       </div>}
     </div>
 
     <div className={card}>
-      <h2 id="vl-passport" className="scroll-mt-16 font-semibold">7 · Proof Passport</h2>
+      <div className="rp-kicker" aria-hidden="true">Evidence dossier</div><h2 id="vl-passport" className="scroll-mt-16 font-semibold">7 · Proof Passport</h2>
       <p className="text-xs text-slate-500">Bundles the evidence recorded for this exact candidate. A hash proves integrity, not correctness. Verify with <code>python scripts/verify_passport.py passport.json --rerun</code>.</p>
       <button className={btn} disabled={!fid} onClick={() => run(async () => setPp(await post("passport")))}>Export Proof Passport</button>
       {pp && <div className="space-y-2 text-sm">
