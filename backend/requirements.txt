@@ -5,9 +5,11 @@ pydantic>=2.7
 # Phase 2 verification: SMT solver and Java source parser (symbolic front-end)
 z3-solver>=4.13
 javalang>=0.13
-# tests
-pytest>=8
+# Phase 3 dependency graph (Dependency Map, planner, impact analysis)
+networkx>=3.2
+# property-based case generation (bug hunting, used at runtime) and tests
 hypothesis>=6.100
+pytest>=8
 httpx>=0.27
 # optional AI assistance (Bedrock). Install strands-agents to use AWS Strands instead of raw boto3.
 boto3>=1.34
