@@ -1,3 +1,164 @@
 @import "tailwindcss";
 
-.code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; white-space: pre; }
+/* ---- RebirthProof design tokens -------------------------------------------------------------
+   Neutral (slate) and accent (indigo) scales are remapped to theme variables so every existing
+   panel follows the active theme. Status colours are remapped to accessible tints per theme. */
+@theme inline {
+  --font-sans: "Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Consolas, monospace;
+  --radius-sm: 3px;
+  --radius: 4px;
+  --radius-md: 5px;
+  --radius-lg: 6px;
+  --shadow-sm: var(--rp-shadow);
+
+  --color-slate-50: var(--rp-sunken);
+  --color-slate-100: var(--rp-subtle);
+  --color-slate-200: var(--rp-border);
+  --color-slate-300: var(--rp-border-strong);
+  --color-slate-400: var(--rp-faint);
+  --color-slate-500: var(--rp-muted);
+  --color-slate-600: var(--rp-muted-strong);
+  --color-slate-700: var(--rp-fg-2);
+  --color-slate-800: var(--rp-code-2);
+  --color-slate-900: var(--rp-code);
+  --color-slate-950: var(--rp-code-deep);
+
+  --color-indigo-50: var(--rp-accent-tint);
+  --color-indigo-100: var(--rp-accent-tint);
+  --color-indigo-500: var(--rp-accent-hover);
+  --color-indigo-600: var(--rp-accent);
+  --color-indigo-700: var(--rp-accent-text);
+
+  --color-red-50: var(--rp-red-tint);
+  --color-red-100: var(--rp-red-tint);
+  --color-red-200: var(--rp-red-tint);
+  --color-red-300: var(--rp-red-border);
+  --color-red-700: var(--rp-red-text);
+  --color-red-800: var(--rp-red-text);
+  --color-red-900: var(--rp-red-text);
+  --color-emerald-50: var(--rp-green-tint);
+  --color-emerald-100: var(--rp-green-tint);
+  --color-emerald-200: var(--rp-green-tint);
+  --color-emerald-700: var(--rp-green-text);
+  --color-emerald-800: var(--rp-green-text);
+  --color-emerald-900: var(--rp-green-text);
+  --color-amber-100: var(--rp-amber-tint);
+  --color-amber-700: var(--rp-amber-text);
+  --color-amber-800: var(--rp-amber-text);
+  --color-amber-900: var(--rp-amber-text);
+  --color-orange-100: var(--rp-amber-tint);
+  --color-orange-700: var(--rp-amber-text);
+  --color-orange-900: var(--rp-amber-text);
+  --color-sky-100: var(--rp-blue-tint);
+  --color-sky-700: var(--rp-blue-text);
+  --color-sky-800: var(--rp-blue-text);
+  --color-sky-900: var(--rp-blue-text);
+  --color-pink-100: var(--rp-blue-tint);
+}
+
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --rp-bg: #0b0e12;
+  --rp-surface: #11151b;
+  --rp-surface-2: #161b22;
+  --rp-sunken: #0e1217;
+  --rp-subtle: #1a2029;
+  --rp-border: #232a34;
+  --rp-border-strong: #2f3845;
+  --rp-faint: #5d6877;
+  --rp-muted: #8b96a5;
+  --rp-muted-strong: #2a323d;
+  --rp-fg: #e3e8ee;
+  --rp-fg-2: #c3cbd5;
+  --rp-code: #080b0f;
+  --rp-code-2: #141920;
+  --rp-code-deep: #05070a;
+  --rp-accent: #0f8f80;
+  --rp-accent-hover: #12a594;
+  --rp-accent-text: #4fd1c0;
+  --rp-accent-tint: #0d2a2a;
+  --rp-red-tint: #2a1215;
+  --rp-red-border: #6b2a30;
+  --rp-red-text: #f39a9f;
+  --rp-green-tint: #0f2620;
+  --rp-green-text: #6fd6a8;
+  --rp-amber-tint: #2a2110;
+  --rp-amber-text: #e7b866;
+  --rp-blue-tint: #10213a;
+  --rp-blue-text: #8ab6f2;
+  --rp-shadow: 0 0 0 0 transparent;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --rp-bg: #f5f6f8;
+  --rp-surface: #ffffff;
+  --rp-surface-2: #f9fafb;
+  --rp-sunken: #f3f4f6;
+  --rp-subtle: #eceff3;
+  --rp-border: #e1e5ea;
+  --rp-border-strong: #c9d0d8;
+  --rp-faint: #98a2ae;
+  --rp-muted: #5d6874;
+  --rp-muted-strong: #48525e;
+  --rp-fg: #111821;
+  --rp-fg-2: #2e3742;
+  --rp-code: #0d1117;
+  --rp-code-2: #1b222c;
+  --rp-code-deep: #090c10;
+  --rp-accent: #0f766e;
+  --rp-accent-hover: #0d8a80;
+  --rp-accent-text: #0f6b64;
+  --rp-accent-tint: #e3f4f2;
+  --rp-red-tint: #fdecec;
+  --rp-red-border: #f2b8bb;
+  --rp-red-text: #a3262e;
+  --rp-green-tint: #e6f6ee;
+  --rp-green-text: #11724a;
+  --rp-amber-tint: #fbf2df;
+  --rp-amber-text: #8a5a0b;
+  --rp-blue-tint: #e6effb;
+  --rp-blue-text: #1f4f94;
+  --rp-shadow: 0 1px 2px rgb(16 24 40 / 0.05);
+}
+
+html, body { background: var(--rp-bg); color: var(--rp-fg); }
+body { font-family: var(--font-sans); font-size: 14px; -webkit-font-smoothing: antialiased; }
+
+/* existing panels use bg-white cards: map to theme surface (unlayered rules beat utilities) */
+.bg-white { background-color: var(--rp-surface); }
+/* solid status buttons keep constant colours with white text in both themes */
+.bg-emerald-700 { background-color: #0b7a56; }
+.bg-red-600 { background-color: #b42330; }
+/* slate text utilities: keep readable in both themes (scale is shared with backgrounds) */
+.text-slate-900 { color: var(--rp-fg); }
+.text-slate-700 { color: var(--rp-fg-2); }
+.text-slate-600 { color: var(--rp-muted); }
+.text-slate-100, .text-slate-200 { color: #d3dbe4; } /* only used on dark code/terminal surfaces */
+.text-red-950 { color: var(--rp-red-text); }
+.bg-indigo-700 { background-color: #134e4a; } /* mapping highlight on code panes */
+.bg-red-800 { background-color: #5b1a20; } /* mismatch highlight on code panes */
+input, select, textarea { background-color: var(--rp-sunken); color: var(--rp-fg); border-color: var(--rp-border-strong); }
+input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--rp-accent); outline-offset: 1px; }
+details > summary { color: var(--rp-fg-2); }
+
+.code { font-family: var(--font-mono); font-size: 12px; white-space: pre; }
+.rp-terminal { font-family: var(--font-mono); font-size: 12px; background: var(--rp-code-deep); color: #c9e8d7; }
+.rp-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.rp-scroll::-webkit-scrollbar-thumb { background: var(--rp-border-strong); border-radius: 4px; }
+
+@keyframes rp-fade-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+@keyframes rp-shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
+.rp-reveal { animation: rp-fade-in 220ms ease-out both; }
+.rp-skeleton { background: linear-gradient(90deg, var(--rp-subtle) 0%, var(--rp-border) 50%, var(--rp-subtle) 100%);
+  background-size: 800px 100%; animation: rp-shimmer 1.4s linear infinite; border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) {
+  .rp-reveal, .rp-skeleton { animation: none; }
+}
+/* Tailwind v4 defaults borders to currentColor; use the quiet theme border instead (utilities still override). */
+@layer base {
+  *, ::before, ::after { border-color: var(--rp-border); }
+  td, th { padding-top: 4px; padding-bottom: 4px; padding-right: 10px; vertical-align: top; }
+  th { font-weight: 500; color: var(--rp-muted); }
+}

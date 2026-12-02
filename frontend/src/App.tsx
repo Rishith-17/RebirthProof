@@ -1,351 +1,387 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
-import { api, Diff, Domain, ExecResult, Field, Mapping, Project, Rule, Target } from "./api";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { api, Project, Rule } from "./api";
+import { Autopsy, Conversion, Rules, Runs, Twin } from "./Core";
 import Verification from "./Verification";
-import Enterprise from "./Enterprise";
-import Business from "./Business";
+import { Adaptive, ApiPlayground, Ask, DependencyMap, Docs, GeneratedApp, JobsAI, Planner, Security } from "./Enterprise";
+import { DataMigration, HistoryPanel, Impact, InventoryDemo, PolicyManager, Readiness, TimeMachine } from "./Business";
+import CommandCenter from "./CommandCenter";
+import Studio from "./Studio";
+import PassportViewer from "./Passport";
+import DemoGuide from "./Demo";
+import { GROUPS, hashFor, parseHash, Route, RouteId, ROUTES, routeKey } from "./routes";
+import { ago, Badge, Button, ConfirmHost, cx, Empty, Evidence, Kbd, Notice, notify, PageHeader, Panel, useNotes } from "./ui";
 
-type Health = { execution: { isolated: boolean; mode: string }; mode: string };
-const TABS = ["Autopsy", "Business DNA", "Conversion", "Digital Twin", "Verification", "Enterprise", "Business", "Runs"] as const;
-type Tab = (typeof TABS)[number];
+type Health = { execution: { isolated: boolean; mode: string; java_worker?: boolean }; mode: string };
+export type Ctx = {
+  project: Project | null; projects: Project[]; health: Health | null;
+  refresh: () => Promise<void>; open: (id: string) => Promise<Project | null>; loadDemo: (kind: DemoKind) => Promise<Project | null>;
+  run: (fn: () => Promise<void>) => Promise<void>; busy: boolean;
+  go: (id: RouteId, anchor?: string, q?: string) => void;
+  target: "python" | "java"; setTarget: (t: "python" | "java") => void;
+  replayId: number | null; setReplayId: (n: number | null) => void;
+  jobsTick: number; watchJobs: () => void;
+};
+export type DemoKind = "wholesale" | "payroll" | "inventory" | "security";
+const DEMO_NAMES: Record<DemoKind, string> = {
+  wholesale: "Wholesale billing demo (bundled)", payroll: "Payroll policy demo (bundled)",
+  inventory: "Inventory control demo (bundled)", security: "Security fixtures (bundled, synthetic credentials)",
+};
+const DEMO_URL: Record<DemoKind, string> = { wholesale: "/api/demo", payroll: "/api/demo/payroll", inventory: "/api/demo/inventory", security: "/api/demo/security" };
+export const AppCtx = createContext<Ctx>(null as unknown as Ctx);
+export const useApp = () => useContext(AppCtx);
 
-const btn = "rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50";
-const card = "rounded-lg border border-slate-200 bg-white p-4 shadow-sm";
+const store = { get: (k: string, d: string) => localStorage.getItem(`rp.${k}`) ?? d, set: (k: string, v: string) => localStorage.setItem(`rp.${k}`, v) };
 
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [project, setProject] = useState<Project | null>(null);
-  const [tab, setTab] = useState<Tab>("Autopsy");
-  const [error, setError] = useState("");
+  const [loc, setLoc] = useState(parseHash(location.hash));
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [theme, setTheme] = useState(store.get("theme", "dark"));
+  const [collapsed, setCollapsed] = useState(store.get("sidebar", "open") === "collapsed");
+  const [palette, setPalette] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [demo, setDemo] = useState(store.get("demo", "off") === "on");
+  const [target, setTargetState] = useState<"python" | "java">(store.get("target", "python") as "python" | "java");
+  const [replayId, setReplayId] = useState<number | null>(null);
+  const [jobsTick, setJobsTick] = useState(0);
 
-  const refresh = () => api.get<Project[]>("/api/projects").then(setProjects).catch((e) => setError(e.message));
-  const open = (id: string) => api.get<Project>(`/api/projects/${id}`).then(setProject).catch((e) => setError(e.message));
+  useEffect(() => { document.documentElement.dataset.theme = theme; store.set("theme", theme); }, [theme]);
+  useEffect(() => { const f = () => setLoc(parseHash(location.hash)); window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
+  useEffect(() => { if (loc.anchor) setTimeout(() => document.getElementById(loc.anchor!)?.scrollIntoView({ behavior: "smooth", block: "start" }), 250); }, [loc.id, loc.anchor, project?.id]);
+
+  const refresh = useCallback(async () => { setProjects(await api.get<Project[]>("/api/projects")); }, []);
+  const open = useCallback(async (id: string) => {
+    try { const p = await api.get<Project>(`/api/projects/${id}`); setProject(p); store.set("project", id); return p; }
+    catch { return null; }
+  }, []);
   useEffect(() => {
-    api.get<Health>("/api/health").then(setHealth);
-    refresh();
+    api.get<Health>("/api/health").then(setHealth).catch(() => setError("API unreachable. Start the server with run.ps1 and reload."));
+    refresh().then(() => { const last = store.get("project", ""); if (last) open(last); });
   }, []);
 
-  const run = async (fn: () => Promise<void>) => {
-    setError(""); setBusy(true);
-    try { await fn(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  };
+  const run = useCallback(async (fn: () => Promise<void>) => {
+    setError(null); setBusy(true);
+    try { await fn(); } catch (e) { const m = (e as Error).message; setError(m); notify("bad", "Action failed", m); }
+    finally { setBusy(false); setJobsTick((t) => t + 1); }
+  }, []);
+  const go = useCallback((id: RouteId, anchor?: string, q?: string) => { location.hash = hashFor(id, anchor, q); }, []);
+  const loadDemo = useCallback(async (kind: DemoKind) => {
+    const list = await api.get<Project[]>("/api/projects");
+    const existing = list.find((p) => p.name === DEMO_NAMES[kind]);
+    const id = existing ? existing.id : (await api.post<{ project_id: string }>(DEMO_URL[kind])).project_id;
+    await refresh();
+    if (!existing) notify("ok", `Loaded ${kind} demo`, "Fresh project created from bundled samples.");
+    return open(id);
+  }, [refresh, open]);
+  const setTarget = (t: "python" | "java") => { setTargetState(t); store.set("target", t); };
 
+  // keyboard: Ctrl/Cmd+K palette, Esc closes overlays
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((v) => !v); }
+      if (e.key === "Escape") { setPalette(false); setSettings(false); }
+    };
+    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
+  }, []);
+
+  const ctx: Ctx = { project, projects, health, refresh, open, loadDemo, run, busy, go, target, setTarget, replayId, setReplayId,
+    jobsTick, watchJobs: () => setJobsTick((t) => t + 1) };
+  const route = ROUTES.find((r) => r.id === loc.id && (r.anchor ?? undefined) === (loc.anchor ?? undefined)) ?? ROUTES.find((r) => r.id === loc.id)!;
+
+  return <AppCtx.Provider value={ctx}>
+    <div className="flex h-screen overflow-hidden">
+      <Sidebar collapsed={collapsed} setCollapsed={(c) => { setCollapsed(c); store.set("sidebar", c ? "collapsed" : "open"); }} current={route} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar route={route} onPalette={() => setPalette(true)} onSettings={() => setSettings(true)} demo={demo}
+          onDemo={() => { setDemo(!demo); store.set("demo", demo ? "off" : "on"); }} />
+        <div className="flex min-h-0 flex-1">
+          <main className="rp-scroll min-w-0 flex-1 overflow-y-auto px-6 py-5">
+            {error && <div className="mb-3"><Notice tone="bad"><b>Error.</b> {error} <button className="ml-2 underline" onClick={() => setError(null)}>dismiss</button></Notice></div>}
+            {busy && <div className="fixed bottom-4 left-1/2 z-40 -translate-x-1/2 rounded border border-[var(--rp-border-strong)] bg-[var(--rp-surface)] px-3 py-1.5 text-xs text-[var(--rp-muted)] shadow-lg">
+              <span className="mr-2 inline-block h-2 w-2 animate-pulse rounded-full bg-[var(--rp-accent)]" />Working in isolated workers… the UI stays usable.</div>}
+            <Page id={loc.id} q={loc.q} />
+          </main>
+          {demo && <DemoGuide onClose={() => { setDemo(false); store.set("demo", "off"); }} />}
+        </div>
+      </div>
+      {palette && <Palette onClose={() => setPalette(false)} theme={theme} setTheme={setTheme} openDemo={() => { setDemo(true); store.set("demo", "on"); }} />}
+      {settings && <Settings onClose={() => setSettings(false)} theme={theme} setTheme={setTheme} />}
+      <ConfirmHost />
+    </div>
+  </AppCtx.Provider>;
+}
+
+/* ---- pages ------------------------------------------------------------------------------------- */
+function NeedProject() {
+  const { loadDemo, run, go } = useApp();
+  return <Empty title="No project open" action={<>
+    <Button variant="primary" onClick={() => run(async () => { await loadDemo("wholesale"); })}>Open wholesale billing demo</Button>
+    <Button onClick={() => go("projects")}>Upload or choose a project</Button></>}>
+    Every view works on a project. Open a bundled demo or upload COBOL source.</Empty>;
+}
+
+function cobolId(p: Project) { return p.files.find((f) => f.language === "cobol")?.id ?? null; }
+
+function Page({ id, q }: { id: RouteId; q?: string }) {
+  const app = useApp();
+  const { project: p, run, replayId, setReplayId } = app;
+  const [latestReplay, setLatestReplay] = useState<number | null>(null);
+  useEffect(() => {
+    if (id === "impact" && p && replayId === null)
+      api.get<{ id: number }[]>(`/api/projects/${p.id}/replays`).then((r) => setLatestReplay(r[0]?.id ?? null)).catch(() => setLatestReplay(null));
+  }, [id, p?.id, replayId]);
+  if (id === "projects") return <Projects />;
+  if (!p) return <><PageHeader title={ROUTES.find((r) => r.id === id)?.label ?? ""} /><NeedProject /></>;
+  const fid = cobolId(p);
+  const head = (title: string, d?: React.ReactNode) => <PageHeader title={title} description={d} />;
+  const needCobol = (el: React.ReactNode) => fid === null ? <Empty title="This project has no COBOL program">Upload a .cbl file to use this view.</Empty> : el;
+  switch (id) {
+    case "command": return <CommandCenter />;
+    case "autopsy": return <>{head("Legacy Autopsy", "File inventory, language detection, metrics and the supported-syntax report from the deterministic parser.")}<Autopsy p={p} run={run} /></>;
+    case "dna": return <>{head("Business DNA", "Rules extracted from the parsed COBOL, with source evidence, criticality and review status. Click a row for its evidence.")}<Rules p={p} run={run} /></>;
+    case "ask": return <>{head("Ask Your Legacy", "Source-grounded search over code, rules and stored evidence. Every excerpt is a validated citation.")}<Ask key={q} p={p} run={run} initial={q} /></>;
+    case "depmap": return <>{head("Dependency Map", "Parser-derived graph. Click a node for its source and change impact.")}{needCobol(<DependencyMap p={p} fid={fid!} run={run} />)}</>;
+    case "docs": return <>{head("Documentation", "Generated from analysis artifacts; regenerated when source or evidence changes.")}{needCobol(<Docs p={p} fid={fid!} run={run} />)}</>;
+    case "planner": return <>{head("Modernization Planner", "Evidence-based recommendation. No cost or savings estimates.")}{needCobol(<Planner p={p} fid={fid!} run={run} />)}</>;
+    case "security": return <>{head("Security Autopsy", "Pattern-based static checks. Confirmed findings are separated from suggestions; secrets are redacted.")}<Security p={p} run={run} /></>;
+    case "studio": return needCobol(<Studio />);
+    case "targets": return <>{head("Code & Mappings", "Deterministic translation, target recommendation, source-to-target mapping and downloads.")}<Conversion p={p} run={run} /></>;
+    case "api": return <>{head("API Playground", "Validated contract around the business function; every call runs in an isolated worker.")}{needCobol(<ApiPlayground p={p} fid={fid!} run={run} />)}</>;
+    case "app": return <>{head("Generated App", "Form generated from the parsed input/output schema, executed against legacy and modern engines.")}{needCobol(<GeneratedApp p={p} fid={fid!} run={run} />)}</>;
+    case "datamig": return <>{head("Database Migration", "CSV and SQLite only. Typed mapping, transactional writes, exact record-level reconciliation.")}<DataMigration p={p} run={run} /></>;
+    case "lab": return <VerificationLab />;
+    case "twin": return <>{head("Digital Twin", "Original GnuCOBOL and candidate executed independently on identical inputs.")}<Twin p={p} run={run} /></>;
+    case "adaptive": return <>{head("Adaptive Tests", "Bounded investigation of surviving mutants: boundary probes, then symbolic search, validated by execution.")}{needCobol(<Adaptive p={p} fid={fid!} run={run} />)}</>;
+    case "jobs": return <>{head("Jobs & Modes", "Quick Investigation samples (never complete verification). Full Verification runs the whole evidence pipeline.")}{needCobol(<JobsAI p={p} fid={fid!} run={run} />)}</>;
+    case "timemachine": return <>{head("Time Machine", "Chronological replay of historical transactions against GnuCOBOL and a candidate. Demo datasets are synthetic.")}<TimeMachine p={p} run={run} onReplay={setReplayId} /></>;
+    case "impact": return <>{head("Financial Impact", "Observed totals are exact sums over replayed transactions. Projections are hypothetical and need explicit assumptions.")}<Impact p={p} run={run} replayId={replayId ?? latestReplay} /></>;
+    case "policies": return <>{head("Policy Manager", "Versioned executable business policies with business-owner approval (local demo identity).")}<PolicyManager p={p} run={run} /></>;
+    case "inventory": return <>{head("Inventory Demo", "Stateful inventory control through an external state adapter (not native COBOL file migration).")}<InventoryDemo p={p} run={run} /></>;
+    case "history": return <>{head("Migration History & Rollback", "Immutable versions, hash-chained audit trail (tamper-evident, not tamper-proof), releases and rollback.")}<div id="releases" /><HistoryPanel p={p} run={run} /></>;
+    case "passport": return needCobol(<PassportViewer />);
+    case "guardian": return <>{head("Deployment Guardian", "Evidence-based release gates. Mandatory gates cannot be bypassed; waivers are documented and never count as verified.")}<Readiness p={p} run={run} /></>;
+    case "runs": return <>{head("Evidence Log", "Every persisted run with target, toolchain and freshness.")}<Runs key={app.jobsTick} p={p} /></>;
+  }
+}
+
+function VerificationLab() {
+  const { project: p, run, go } = useApp();
+  const sections = [["vl-hunt", "Counterexamples"], ["vl-formal", "Formal"], ["vl-repair", "Repair"], ["vl-coverage", "Rule coverage"],
+    ["vl-policy", "Inherited vs migration defects"], ["vl-mutation", "Mutation"], ["vl-passport", "Passport"]];
+  return <>
+    <PageHeader title="Verification Lab" description="Investigate actual original-versus-migrated behaviour. No aggregate correctness percentage is shown: each piece of evidence keeps its own state and scope."
+      actions={<Button onClick={() => go("jobs")}>Quick vs full modes</Button>} />
+    <div className="mb-3 grid grid-cols-[1fr_auto] gap-3">
+      <div className="flex flex-wrap gap-1.5">{sections.map(([a, l]) => <Button key={a} size="sm" variant="ghost" onClick={() => go("lab", a)}>{l}</Button>)}</div>
+      <EvidenceLegend />
+    </div>
+    <Notice tone="neutral"><b>Modes.</b> Quick Investigation runs a seeded sample and is always labelled SAMPLED. Full verification here (hunt, Z3, mutation) runs real isolated executions and can take minutes; results persist and are reused while fresh.</Notice>
+    <div className="mt-3"><Verification key={p!.id} p={p!} run={run} /></div>
+  </>;
+}
+
+function EvidenceLegend() {
+  const states = ["formally-verified", "tested", "mapped", "unsupported", "stale", "disproven", "waived", "unresolved"];
+  return <div className="flex flex-wrap items-center gap-1 text-[11px] text-[var(--rp-muted)]">States:{states.map((s) => <span key={s}><EvidenceBadge s={s} /></span>)}</div>;
+}
+function EvidenceBadge({ s }: { s: string }) { return <Evidence state={s} />; }
+
+function Projects() {
+  const { projects, open, run, refresh, loadDemo, go, project } = useApp();
   const onUpload = (ev: React.FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
     const fd = new FormData(ev.currentTarget);
-    run(async () => {
-      const r = await api.upload<{ project_id: string }>("/api/projects", fd);
-      await refresh(); await open(r.project_id); setTab("Autopsy");
-    });
+    run(async () => { const r = await api.upload<{ project_id: string }>("/api/projects", fd); await refresh(); await open(r.project_id); go("command"); });
   };
-
-  return (
-    <div className="min-h-screen">
-      <header className="flex items-center justify-between border-b bg-slate-900 px-6 py-3 text-white">
-        <div><span className="text-lg font-semibold">RebirthProof</span>
-          <span className="ml-3 text-sm text-slate-300">verification-first legacy modernization · Phase 1</span></div>
-        {health && <div className="flex gap-2 text-xs">
-          <span className={`rounded px-2 py-1 ${health.execution.isolated ? "bg-emerald-700" : "bg-amber-700"}`}>
-            execution: {health.execution.mode}</span>
-          <span className="rounded bg-slate-700 px-2 py-1">AI: {health.mode}</span></div>}
-      </header>
-      <div className="grid grid-cols-[280px_1fr] gap-4 p-4">
-        <aside className="space-y-4">
-          <form onSubmit={onUpload} className={card + " space-y-2"}>
-            <h2 className="font-semibold">Upload legacy source</h2>
-            <input name="name" placeholder="Project name" className="w-full rounded border px-2 py-1 text-sm" />
-            <input name="file" type="file" required accept=".cbl,.cob,.cpy,.py,.txt,.zip" className="w-full text-sm" />
-            <p className="text-xs text-slate-500">.cbl/.cob/.py or .zip · max 2 MB</p>
-            <div className="flex gap-2">
-              <button className={btn} disabled={busy}>Upload</button>
-              <button type="button" className={btn + " bg-slate-600 hover:bg-slate-500"} disabled={busy}
-                onClick={() => run(async () => { const r = await api.post<{ project_id: string }>("/api/demo"); await refresh(); await open(r.project_id); })}>
-                Load demo</button>
-              <button type="button" className={btn + " bg-slate-600 hover:bg-slate-500"} disabled={busy}
-                onClick={() => run(async () => { const r = await api.post<{ project_id: string }>("/api/demo/payroll"); await refresh(); await open(r.project_id); })}>
-                Payroll demo</button>
-              <button type="button" className={btn + " bg-slate-600 hover:bg-slate-500"} disabled={busy}
-                onClick={() => run(async () => { const r = await api.post<{ project_id: string }>("/api/demo/security"); await refresh(); await open(r.project_id); })}>
-                Security demo</button>
-              <button type="button" className={btn + " bg-slate-600 hover:bg-slate-500"} disabled={busy}
-                onClick={() => run(async () => { const r = await api.post<{ project_id: string }>("/api/demo/inventory"); await refresh(); await open(r.project_id); })}>
-                Inventory demo</button>
-            </div>
+  return <>
+    <PageHeader title="Projects" description="Open a bundled demo or upload legacy source (.cbl/.cob/.py/.java/.json or .zip, max 2 MB)." />
+    <div className="grid grid-cols-[1fr_360px] gap-4">
+      <Panel title="All projects" subtitle={`${projects.length} project(s)`}>
+        {projects.length === 0 ? <Empty title="No projects yet">Open a demo or upload source.</Empty> :
+          <table className="w-full text-[13px]"><tbody>{projects.map((x) => <tr key={x.id} className={cx("border-t border-[var(--rp-border)] first:border-0", project?.id === x.id && "bg-[var(--rp-accent-tint)]")}>
+            <td className="py-2"><button className="text-left font-medium hover:underline" onClick={() => run(async () => { await open(x.id); go("command"); })}>{x.name}</button></td>
+            <td>{x.trusted ? <Badge tone="accent">bundled sample</Badge> : <Badge>uploaded</Badge>}</td>
+            <td className="text-right text-xs text-[var(--rp-muted)]">{ago(x.created_at)}</td></tr>)}</tbody></table>}
+      </Panel>
+      <div className="space-y-4">
+        <Panel title="Bundled demos">
+          <div className="grid grid-cols-2 gap-2">{(["wholesale", "payroll", "inventory", "security"] as DemoKind[]).map((k) =>
+            <Button key={k} onClick={() => run(async () => { await loadDemo(k); go("command"); })}>{k}</Button>)}</div>
+          <p className="mt-2 text-xs text-[var(--rp-muted)]">Opens the existing demo project if one exists, so persisted evidence is reused.</p>
+        </Panel>
+        <Panel title="Upload legacy source">
+          <form onSubmit={onUpload} className="space-y-2">
+            <input name="name" placeholder="Project name" className="h-8 w-full rounded border px-2 text-[13px]" />
+            <input name="file" type="file" required accept=".cbl,.cob,.cpy,.py,.java,.json,.txt,.zip" className="w-full text-xs" />
+            <Button variant="primary" type="submit">Upload</Button>
           </form>
-          <div className={card}>
-            <h2 className="mb-2 font-semibold">Projects</h2>
-            <ul className="space-y-1 text-sm">
-              {projects.map((p) => <li key={p.id}>
-                <button onClick={() => open(p.id)} className={`w-full truncate rounded px-2 py-1 text-left hover:bg-slate-100 ${project?.id === p.id ? "bg-indigo-50 font-medium" : ""}`}>
-                  {p.name}{p.trusted ? " ★" : ""}</button></li>)}
-              {!projects.length && <li className="text-slate-500">No projects yet</li>}
-            </ul>
-          </div>
-        </aside>
-        <main className="space-y-4">
-          {error && <div className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
-          {busy && <div className="text-sm text-slate-500">Working… (isolated execution can take ~30 s)</div>}
-          {!project ? <div className={card}>Upload COBOL source or load the bundled wholesale billing demo.</div> : <>
-            <div className="flex items-end justify-between">
-              <div><h1 className="text-xl font-semibold">{project.name}</h1>
-                <p className="text-xs text-slate-500">{project.id} · {project.files.length} files</p></div>
-              <nav className="flex gap-1">{TABS.map((t) =>
-                <button key={t} onClick={() => setTab(t)} className={`rounded px-3 py-1.5 text-sm ${tab === t ? "bg-slate-900 text-white" : "bg-white border"}`}>{t}</button>)}</nav>
-            </div>
-            {tab === "Autopsy" && <Autopsy p={project} run={run} />}
-            {tab === "Business DNA" && <Rules p={project} run={run} />}
-            {tab === "Conversion" && <Conversion p={project} run={run} />}
-            {tab === "Digital Twin" && <Twin p={project} run={run} />}
-            {tab === "Verification" && <Verification key={project.id} p={project} run={run} />}
-            {tab === "Enterprise" && <Enterprise key={project.id} p={project} run={run} />}
-            {tab === "Business" && <Business key={project.id} p={project} run={run} />}
-            {tab === "Runs" && <Runs p={project} />}
-          </>}
-        </main>
+        </Panel>
       </div>
     </div>
-  );
+  </>;
 }
 
-type P = { p: Project; run: (fn: () => Promise<void>) => Promise<void> };
-const cobolFiles = (p: Project) => p.files.filter((f) => f.language === "cobol");
-
-function FilePicker({ p, value, onChange }: { p: Project; value: number | null; onChange: (v: number) => void }) {
-  const files = cobolFiles(p);
-  useEffect(() => { if (value === null && files.length) onChange(files[0].id); }, [p.id]);
-  return <select className="rounded border px-2 py-1 text-sm" value={value ?? ""} onChange={(e) => onChange(Number(e.target.value))}>
-    {files.map((f) => <option key={f.id} value={f.id}>{f.path}</option>)}</select>;
+/* ---- chrome ------------------------------------------------------------------------------------ */
+function Sidebar({ collapsed, setCollapsed, current }: { collapsed: boolean; setCollapsed: (c: boolean) => void; current: Route }) {
+  const { project, projects, open, go, run } = useApp();
+  const [menu, setMenu] = useState(false);
+  return <aside className={cx("flex shrink-0 flex-col border-r border-[var(--rp-border)] bg-[var(--rp-surface)] transition-[width] duration-150", collapsed ? "w-12" : "w-60")}>
+    <div className="flex h-11 items-center gap-2 border-b border-[var(--rp-border)] px-3">
+      <div className="grid h-6 w-6 shrink-0 place-items-center rounded-sm bg-[var(--rp-accent)] font-mono text-[11px] font-bold text-white">RP</div>
+      {!collapsed && <span className="text-[13px] font-semibold tracking-tight">RebirthProof</span>}
+      <button aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} className="ml-auto text-[var(--rp-muted)] hover:text-[var(--rp-fg)]" onClick={() => setCollapsed(!collapsed)}>{collapsed ? "»" : "«"}</button>
+    </div>
+    {!collapsed && <div className="relative border-b border-[var(--rp-border)] p-2">
+      <button data-testid="project-switcher" onClick={() => setMenu(!menu)} className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[13px] hover:bg-[var(--rp-subtle)]">
+        <span className="truncate">{project?.name ?? "No project"}</span><span className="text-[var(--rp-muted)]">▾</span></button>
+      {menu && <div className="absolute left-2 right-2 top-11 z-30 rounded border border-[var(--rp-border-strong)] bg-[var(--rp-surface)] py-1 shadow-xl">
+        {projects.slice(0, 12).map((x) => <button key={x.id} className="block w-full truncate px-3 py-1.5 text-left text-[13px] hover:bg-[var(--rp-subtle)]"
+          onClick={() => { setMenu(false); run(async () => { await open(x.id); }); }}>{x.name}</button>)}
+        <div className="my-1 border-t border-[var(--rp-border)]" />
+        <button className="block w-full px-3 py-1.5 text-left text-[13px] text-[var(--rp-accent-text)] hover:bg-[var(--rp-subtle)]" onClick={() => { setMenu(false); go("projects"); }}>All projects / upload…</button>
+      </div>}
+    </div>}
+    <nav className="rp-scroll flex-1 overflow-y-auto py-2">{GROUPS.map((g) => <div key={g} className="mb-2">
+      {!collapsed && <div className="px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--rp-faint)]">{g}</div>}
+      {ROUTES.filter((r) => r.group === g).map((r) => {
+        const active = routeKey(r) === routeKey(current);
+        return <button key={routeKey(r)} title={r.label} onClick={() => go(r.id, r.anchor)}
+          className={cx("flex w-full items-center gap-2 px-4 py-[5px] text-left text-[13px]", active ? "bg-[var(--rp-accent-tint)] font-medium text-[var(--rp-accent-text)]" : "text-[var(--rp-fg-2)] hover:bg-[var(--rp-subtle)]",
+            r.anchor && !collapsed && "pl-6 text-[12.5px]")}>
+          {collapsed ? <span className="w-full text-center font-mono text-[11px]">{r.label.slice(0, 2)}</span> : r.label}</button>;
+      })}</div>)}</nav>
+  </aside>;
 }
 
-function Autopsy({ p }: P) {
-  const [a, setA] = useState<any>(null);
-  useEffect(() => { api.get(`/api/projects/${p.id}/autopsy`).then(setA); }, [p.id]);
-  if (!a) return null;
-  return <div className="space-y-4">
-    <div className={card}><h2 className="mb-2 font-semibold">Inventory</h2>
-      <table className="w-full text-sm"><thead className="text-left text-slate-500"><tr><th>Path</th><th>Language</th><th>Lines</th><th>Bytes</th><th>SHA-256</th></tr></thead>
-        <tbody>{a.inventory.map((f: { file_id: number; path: string; language: string; lines: number; size: number; sha256: string }) =>
-          <tr key={f.file_id} className="border-t"><td>{f.path}</td><td>{f.language}</td><td>{f.lines}</td><td>{f.size}</td><td className="code">{f.sha256.slice(0, 16)}…</td></tr>)}</tbody></table></div>
-    {a.programs.map((pr: { file_id: number; path: string; supported: boolean; program_id?: string; lines: Record<string, number>; metrics?: Record<string, unknown>; first_blocker?: { line: number; message: string }; lexical_findings: { line: number; construct: string; description: string }[] }) =>
-      <div key={pr.file_id} className={card}>
-        <div className="flex items-center gap-2"><h2 className="font-semibold">{pr.program_id ?? pr.path}</h2>
-          <span className={`rounded px-2 text-xs ${pr.supported ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}`}>
-            {pr.supported ? "within supported subset" : "unsupported syntax"}</span></div>
-        <p className="text-sm text-slate-600">Lines: {Object.entries(pr.lines).map(([k, v]) => `${k} ${v}`).join(" · ")}</p>
-        {pr.metrics && <div className="mt-2 grid grid-cols-4 gap-2 text-sm">{Object.entries(pr.metrics).filter(([k]) => k !== "verbs").map(([k, v]) =>
-          <div key={k} className="rounded bg-slate-50 p-2"><div className="text-xs text-slate-500">{k.replace(/_/g, " ")}</div><div className="font-semibold">{String(v)}</div></div>)}</div>}
-        {pr.metrics && <p className="mt-2 text-xs text-slate-500">Verbs: {Object.entries(pr.metrics.verbs as Record<string, number>).map(([k, v]) => `${k}×${v}`).join(", ")}</p>}
-        {pr.first_blocker && <p className="mt-2 text-sm text-red-700">Blocked at line {pr.first_blocker.line}: {pr.first_blocker.message}</p>}
-        {pr.lexical_findings.length > 0 && <ul className="mt-2 text-sm text-amber-800">{pr.lexical_findings.map((f, i) => <li key={i}>L{f.line}: {f.construct} ({f.description})</li>)}</ul>}
-      </div>)}
-  </div>;
+function TopBar({ route, onPalette, onSettings, demo, onDemo }: { route: Route; onPalette: () => void; onSettings: () => void; demo: boolean; onDemo: () => void }) {
+  const { project, health } = useApp();
+  return <header className="flex h-11 shrink-0 items-center gap-3 border-b border-[var(--rp-border)] bg-[var(--rp-surface)] px-4">
+    <nav aria-label="Breadcrumb" className="flex min-w-0 shrink items-center gap-1.5 whitespace-nowrap text-[13px] text-[var(--rp-muted)]">
+      <span className="max-w-[200px] truncate">{project?.name ?? "No project"}</span><span>/</span><span>{route.group}</span><span>/</span>
+      <span className="font-medium text-[var(--rp-fg)]">{route.label}</span></nav>
+    <GlobalSearch />
+    <div className="ml-auto flex items-center gap-2">
+      {health && <Badge tone={health.execution.isolated ? "ok" : "warn"} title="Execution isolation mode">{health.execution.isolated ? "isolated workers" : "trusted samples only"}</Badge>}
+      {health && <Badge tone="neutral" title="AI mode">{health.mode === "deterministic-demo" ? "deterministic" : "bedrock"}</Badge>}
+      <Button size="sm" variant={demo ? "primary" : "secondary"} onClick={onDemo} data-testid="demo-toggle">Demo guide</Button>
+      <Notifications />
+      <Button size="sm" variant="ghost" onClick={onPalette} aria-label="Command palette"><Kbd>Ctrl K</Kbd></Button>
+      <Button size="sm" variant="ghost" onClick={onSettings} aria-label="Settings">Settings</Button>
+    </div>
+  </header>;
 }
 
-function Rules({ p, run }: P) {
+function useSearchIndex() {
+  const { project } = useApp();
   const [rules, setRules] = useState<Rule[]>([]);
-  const [open, setOpen] = useState<string | null>(null);
-  const load = () => api.get<Rule[]>(`/api/projects/${p.id}/rules`).then(setRules);
-  useEffect(() => { load(); }, [p.id]);
-  const review = (r: Rule, status: string) => run(async () => {
-    await api.patch(`/api/projects/${p.id}/rules/${r.rule_id}`, { file_id: r.file_id, status, note: r.review_note }); await load();
-  });
-  const crit: Record<string, string> = { high: "bg-red-100 text-red-800", medium: "bg-amber-100 text-amber-800", low: "bg-slate-100" };
-  return <div className={card}>
-    <h2 className="mb-2 font-semibold">Business DNA · {rules.length} rules</h2>
-    <table className="w-full text-sm"><thead className="text-left text-slate-500"><tr><th>ID</th><th>Category</th><th>Condition / formula</th><th>Actions</th><th>Evidence</th><th>Criticality</th><th>Review</th></tr></thead>
-      <tbody>{rules.map((r) => <Fragment key={r.rule_id}>
-        <tr className="cursor-pointer border-t align-top hover:bg-slate-50" onClick={() => setOpen(open === r.rule_id ? null : r.rule_id)}>
-          <td className="font-mono">{r.rule_id}</td><td>{r.category}</td>
-          <td className="font-mono text-xs">{r.condition ?? r.formula}</td>
-          <td className="font-mono text-xs">{r.actions.join("; ")}</td>
-          <td className="text-xs">{r.evidence.file}:{r.evidence.start_line}{r.evidence.end_line !== r.evidence.start_line ? `-${r.evidence.end_line}` : ""}</td>
-          <td><span className={`rounded px-2 text-xs ${crit[r.criticality]}`}>{r.criticality}</span></td>
-          <td onClick={(e) => e.stopPropagation()}><select value={r.review_status} onChange={(e) => review(r, e.target.value)} className="rounded border text-xs">
-            {["unreviewed", "approved", "rejected", "needs-clarification"].map((s) => <option key={s}>{s}</option>)}</select></td>
-        </tr>
-        {open === r.rule_id && <tr><td colSpan={7} className="bg-slate-50 p-3 text-xs">
-          {r.condition_english && <p><b>Meaning:</b> {r.condition_english}</p>}
-          {r.precedence.length > 0 && <p><b>Only when:</b> {r.precedence.join(" AND ")}</p>}
-          {r.else_actions.length > 0 && <p><b>Otherwise:</b> {r.else_actions.join("; ")}</p>}
-          <p><b>Fields:</b> {r.fields.join(", ")}</p>
-          <pre className="code mt-2 overflow-x-auto rounded bg-slate-900 p-2 text-slate-100">{r.evidence.snippet}</pre></td></tr>}
-      </Fragment>)}</tbody></table>
-  </div>;
+  useEffect(() => { if (project) api.get<Rule[]>(`/api/projects/${project.id}/rules`).then(setRules).catch(() => setRules([])); else setRules([]); }, [project?.id]);
+  return useMemo(() => [
+    ...ROUTES.map((r) => ({ kind: "page", label: r.label, sub: r.group, keys: `${r.label} ${r.group} ${r.keywords ?? ""}`.toLowerCase(), route: r as Route })),
+    ...(project?.files ?? []).map((f) => ({ kind: "file", label: f.path, sub: f.language, keys: f.path.toLowerCase(), route: { id: "autopsy", label: "", group: "" } as Route })),
+    ...rules.map((r) => ({ kind: "rule", label: `${r.rule_id} ${r.condition ?? r.formula ?? ""}`, sub: r.category, keys: `${r.rule_id} ${r.condition} ${r.formula} ${r.fields.join(" ")}`.toLowerCase(), route: { id: "dna", label: "", group: "" } as Route })),
+  ], [rules, project?.id]);
 }
 
-function CodePane({ title, text, hl, onLine }: { title: string; text: string; hl: [number, number] | null; onLine?: (n: number) => void }) {
-  return <div className="min-w-0"><div className="mb-1 text-sm font-semibold">{title}</div>
-    <div className="code h-[560px] overflow-auto rounded border bg-slate-950 text-slate-200">
-      {text.split("\n").map((l, i) => { const n = i + 1; const on = hl && n >= hl[0] && n <= hl[1];
-        return <div key={n} id={`${title}-${n}`} onClick={() => onLine?.(n)} className={`px-2 ${on ? "bg-indigo-700" : ""} ${onLine ? "cursor-pointer hover:bg-slate-800" : ""}`}>
-          <span className="mr-3 inline-block w-8 select-none text-right text-slate-500">{n}</span>{l}</div>; })}</div></div>;
-}
-
-function useTargets() {
-  const [ts, setTs] = useState<Target[]>([]);
-  useEffect(() => { api.get<Target[]>("/api/targets").then(setTs); }, []);
-  return ts;
-}
-
-const PRIORITIES = ["type-safety", "enterprise-integration", "long-running-service", "rapid-iteration", "data-analytics", "scripting-batch"];
-
-function Recommend({ p, onPick }: { p: Project; onPick: (t: string) => void }) {
-  const [team, setTeam] = useState("");
-  const [platform, setPlatform] = useState("any");
-  const [prios, setPrios] = useState<string[]>([]);
-  const [rec, setRec] = useState<{ recommended: string | null; ranking: { target: string; score: number; available: boolean; reasons: string[] }[] } | null>(null);
-  const ask = async () => {
-    const r = await api.post<NonNullable<typeof rec>>("/api/targets/recommend", { project_id: p.id, team_languages: team.split(",").map((s) => s.trim()).filter(Boolean), platform, priorities: prios });
-    setRec(r); if (r.recommended) onPick(r.recommended);
-  };
-  return <div className="flex flex-wrap items-center gap-2 text-xs">
-    <span className="font-semibold">Recommend:</span>
-    <input placeholder="team languages, e.g. java" className="rounded border px-2 py-1" value={team} onChange={(e) => setTeam(e.target.value)} />
-    <select className="rounded border px-1 py-1" value={platform} onChange={(e) => setPlatform(e.target.value)}>
-      {["any", "jvm", "python"].map((x) => <option key={x}>{x}</option>)}</select>
-    {PRIORITIES.map((x) => <label key={x}><input type="checkbox" checked={prios.includes(x)} onChange={(e) => setPrios(e.target.checked ? [...prios, x] : prios.filter((y) => y !== x))} /> {x}</label>)}
-    <button className="rounded border px-2 py-1" onClick={ask}>Recommend</button>
-    {rec && <span>→ <b>{rec.recommended ?? "none available"}</b> ({rec.ranking.map((r) => `${r.target} ${r.score}${r.available ? "" : " unavailable"}`).join(", ")}) <span className="text-slate-500" title={rec.ranking.map((r) => `${r.target}: ${r.reasons.join("; ")}`).join("\n")}>why?</span></span>}
-  </div>;
-}
-
-function Conversion({ p, run }: P) {
-  const [fid, setFid] = useState<number | null>(null);
-  const ts = useTargets();
-  const [target, setTarget] = useState("python");
-  const [conv, setConv] = useState<{ artifact_id: number; mapping_artifact_id: number; name: string; code: string; source: string; mapping: Mapping[]; translator_version: string; target: string } | null>(null);
-  const [sel, setSel] = useState<Mapping | null>(null);
-  const tgtLines = (m: Mapping) => m.target ?? m.python;
-  const pick = (line: number) => {
-    const cands = (conv?.mapping ?? []).filter((m) => m.cobol[0] <= line && line <= m.cobol[1]);
-    const best = cands.sort((a, b) => (a.cobol[1] - a.cobol[0]) - (b.cobol[1] - b.cobol[0]))[0] ?? null;
-    setSel(best);
-    if (best) document.getElementById(`Target (${conv!.name})-${tgtLines(best)[0]}`)?.scrollIntoView({ block: "center" });
-  };
-  return <div className="space-y-3">
-    <div className={card + " space-y-2"}><div className="flex items-center gap-3">
-      <FilePicker p={p} value={fid} onChange={setFid} />
-      <select className="rounded border px-2 py-1 text-sm" value={target} onChange={(e) => setTarget(e.target.value)}>
-        {ts.map((t) => <option key={t.id} value={t.id} disabled={!t.available}>{t.name}{t.status === "planned" ? " (planned, not implemented)" : t.available ? "" : " (worker unavailable)"}</option>)}</select>
-      <button className={btn} disabled={!fid || !ts.find((t) => t.id === target)?.available} onClick={() => run(async () => { setConv(await api.post(`/api/projects/${p.id}/convert`, { file_id: fid, target })); setSel(null); })}>Convert (deterministic)</button></div>
-      <Recommend p={p} onPick={(t) => { if (ts.find((x) => x.id === t)?.available) setTarget(t); }} />
-      {conv && <><a className="text-sm text-indigo-700 underline" href={`/api/projects/${p.id}/artifacts/${conv.artifact_id}/download`}>Download {conv.name}</a>
-        <a className="text-sm text-indigo-700 underline" href={`/api/projects/${p.id}/artifacts/${conv.mapping_artifact_id}/download`}>Download mapping</a>
-        <span className="text-xs text-slate-500">translator v{conv.translator_version} · {conv.mapping.length} mapped spans · click a COBOL line</span></>}
-    </div>
-    {conv && <div className="grid grid-cols-2 gap-3">
-      <CodePane title="COBOL source" text={conv.source} hl={sel?.cobol ?? null} onLine={pick} />
-      <CodePane title={`Target (${conv.name})`} text={conv.code} hl={sel ? tgtLines(sel) : null} />
+function GlobalSearch() {
+  const { go } = useApp();
+  const idx = useSearchIndex();
+  const [q, setQ] = useState("");
+  const [openList, setOpenList] = useState(false);
+  const hits = q.trim() ? idx.filter((x) => q.toLowerCase().split(/\s+/).every((t) => x.keys.includes(t))).slice(0, 8) : [];
+  return <div className="relative w-80">
+    <input aria-label="Global search" value={q} onChange={(e) => { setQ(e.target.value); setOpenList(true); }} onBlur={() => setTimeout(() => setOpenList(false), 150)}
+      onKeyDown={(e) => { if (e.key === "Enter" && q.trim()) { if (hits[0] && hits[0].kind === "page") go(hits[0].route.id, hits[0].route.anchor); else go("ask", undefined, q); setQ(""); setOpenList(false); } }}
+      placeholder="Search pages, files, rules… (Enter asks your legacy)" className="h-7 w-full rounded border px-2 text-xs" />
+    {openList && q.trim() && <div className="absolute left-0 right-0 top-8 z-30 rounded border border-[var(--rp-border-strong)] bg-[var(--rp-surface)] py-1 shadow-xl">
+      {hits.map((h, i) => <button key={i} onMouseDown={() => { go(h.route.id, h.route.anchor); setQ(""); }} className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-[var(--rp-subtle)]">
+        <span className="truncate">{h.label}</span><Badge>{h.kind}</Badge></button>)}
+      <button onMouseDown={() => { go("ask", undefined, q); setQ(""); }} className="block w-full px-3 py-1.5 text-left text-xs text-[var(--rp-accent-text)] hover:bg-[var(--rp-subtle)]">Ask your legacy: “{q}”</button>
     </div>}
   </div>;
 }
 
-function Outputs({ o, c, diffs, label }: { o: ExecResult; c: ExecResult; diffs: Diff[]; label: string }) {
-  const bad = new Set(diffs.map((d) => d.key));
-  const pane = (t: string, r: ExecResult) => <div><div className="text-sm font-semibold">{t} <span className="text-xs font-normal text-slate-500">exit {r.exit_code}{r.timed_out ? " · timed out" : ""}</span></div>
-    <div className="code rounded border bg-slate-950 p-2 text-slate-200">{r.stdout.split("\n").map((l, i) =>
-      <div key={i} className={bad.has(l.split("=")[0]) ? "bg-red-800" : ""}>{l || " "}</div>)}</div>
-    {r.stderr && <div className="code mt-1 text-xs text-red-700">{r.stderr}</div>}</div>;
-  return <div className="grid grid-cols-2 gap-3">{pane("Original COBOL (GnuCOBOL)", o)}{pane(`Candidate: ${label}`, c)}</div>;
+function Palette({ onClose, theme, setTheme, openDemo }: { onClose: () => void; theme: string; setTheme: (t: string) => void; openDemo: () => void }) {
+  const { go, run, loadDemo } = useApp();
+  const idx = useSearchIndex();
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState(0);
+  const actions = [
+    { label: "Open demo guide", keys: "demo guide tour competition", act: openDemo },
+    { label: `Switch to ${theme === "dark" ? "light" : "dark"} theme`, keys: "theme dark light", act: () => setTheme(theme === "dark" ? "light" : "dark") },
+    ...(["wholesale", "payroll", "inventory", "security"] as DemoKind[]).map((k) => ({ label: `Open ${k} demo project`, keys: `open load demo ${k}`, act: () => run(async () => { await loadDemo(k); go("command"); }) })),
+  ];
+  const items = [
+    ...actions.map((a) => ({ label: a.label, sub: "action", match: a.keys + " " + a.label.toLowerCase(), act: a.act })),
+    ...idx.map((x) => ({ label: x.label, sub: x.kind === "page" ? x.sub : x.kind, match: x.keys, act: () => go(x.route.id, x.route.anchor) })),
+  ].filter((x) => !q || q.toLowerCase().split(/\s+/).every((t) => x.match.includes(t))).slice(0, 12);
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => ref.current?.focus(), []);
+  const pick = (i: number) => { items[i]?.act(); onClose(); };
+  return <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 pt-24" onClick={onClose}>
+    <div role="dialog" aria-label="Command palette" className="w-[560px] overflow-hidden rounded-md border border-[var(--rp-border-strong)] bg-[var(--rp-surface)] shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <input ref={ref} value={q} onChange={(e) => { setQ(e.target.value); setSel(0); }} placeholder="Type a command, page, file or rule…"
+        onKeyDown={(e) => { if (e.key === "ArrowDown") setSel((s) => Math.min(s + 1, items.length - 1)); if (e.key === "ArrowUp") setSel((s) => Math.max(s - 1, 0)); if (e.key === "Enter") pick(sel); }}
+        className="h-11 w-full border-0 border-b border-[var(--rp-border)] bg-transparent px-4 text-[14px] outline-none" />
+      <div className="max-h-80 overflow-y-auto py-1">{items.map((it, i) => <button key={i} onMouseEnter={() => setSel(i)} onClick={() => pick(i)}
+        className={cx("flex w-full items-center justify-between px-4 py-2 text-left text-[13px]", i === sel && "bg-[var(--rp-subtle)]")}>
+        <span className="truncate">{it.label}</span><span className="text-[11px] text-[var(--rp-muted)]">{it.sub}</span></button>)}
+        {!items.length && <div className="px-4 py-3 text-xs text-[var(--rp-muted)]">No matches.</div>}</div>
+      <div className="flex gap-3 border-t border-[var(--rp-border)] px-4 py-1.5 text-[11px] text-[var(--rp-muted)]"><span><Kbd>↑↓</Kbd> navigate</span><span><Kbd>Enter</Kbd> run</span><span><Kbd>Esc</Kbd> close</span></div>
+    </div></div>;
 }
 
-function Twin({ p, run }: P) {
-  const [fid, setFid] = useState<number | null>(null);
-  const [cand, setCand] = useState("generated:python");
-  const [layout, setLayout] = useState<{ layout: { record: string; fields: Field[] }[]; domains: Record<string, Domain> } | null>(null);
-  const [inputs, setInputs] = useState<Record<string, string>>({});
-  const [single, setSingle] = useState<any>(null);
-  const [diff, setDiff] = useState<any>(null);
-  const [seed, setSeed] = useState(20261130);
-  const [rnd, setRnd] = useState(100);
-  const ts = useTargets();
-  const pyFiles = useMemo(() => p.files.filter((f) => ts.some((t) => t.available && t.id === f.language)), [p, ts]);
-  const [bench, setBench] = useState<Bench | null>(null);
+function Notifications() {
+  const { project, jobsTick } = useApp();
+  const [notes, markRead] = useNotes();
+  const [openN, setOpenN] = useState(false);
+  const known = useRef<Record<number, string>>({});
+  // poll job list only while a job is queued/running; otherwise re-check after user actions (jobsTick)
   useEffect(() => {
-    if (!fid) return;
-    api.get<NonNullable<typeof layout>>(`/api/projects/${p.id}/twin/layout?file_id=${fid}`).then((l) => {
-      setLayout(l);
-      setInputs(Object.fromEntries(Object.entries(l.domains).map(([k, d]) => [k, d.baseline])));
-    });
-  }, [fid]);
-  return <div className="space-y-3">
-    <div className={card + " flex flex-wrap items-center gap-3"}>
-      <span className="text-sm">Original:</span><FilePicker p={p} value={fid} onChange={setFid} />
-      <span className="text-sm">Candidate:</span>
-      <select className="rounded border px-2 py-1 text-sm" value={cand} onChange={(e) => setCand(e.target.value)}>
-        {ts.filter((t) => t.status !== "planned").map((t) => <option key={t.id} value={`generated:${t.id}`} disabled={!t.available}>Generated {t.name}{t.available ? "" : " (worker unavailable)"}</option>)}
-        {pyFiles.map((f) => <option key={f.id} value={`file:${f.id}`}>{f.path} ({f.language})</option>)}</select>
-    </div>
-    {layout && <div className={card}>
-      <h2 className="mb-2 font-semibold">Side-by-side execution</h2>
-      {layout.layout.map((rec) => <div key={rec.record} className="flex flex-wrap gap-3">
-        {rec.fields.map((f) => { const d = layout.domains[f.name];
-          return <label key={f.name} className="text-xs">{f.name} <span className="text-slate-400">PIC {f.pic}</span><br />
-            {d?.kind === "categorical" ? <select className="rounded border px-2 py-1 text-sm" value={inputs[f.name]} onChange={(e) => setInputs({ ...inputs, [f.name]: e.target.value })}>
-              {[...d.values, ...d.invalid].map((v) => <option key={v}>{v}</option>)}</select>
-              : <input className="w-28 rounded border px-2 py-1 text-sm" value={inputs[f.name] ?? ""} onChange={(e) => setInputs({ ...inputs, [f.name]: e.target.value })} />}</label>; })}
-      </div>)}
-      <button className={btn + " mt-3"} onClick={() => run(async () => { setSingle(await api.post(`/api/projects/${p.id}/twin/run`, { file_id: fid, candidate: cand, inputs })); })}>Run both</button>
-      {single && <div className="mt-3 space-y-2">
-        <p className="text-sm">stdin: <code className="code rounded bg-slate-100 px-1">{JSON.stringify(single.stdin)}</code> · isolation: {single.isolation} ·{" "}
-          <b className={single.match ? "text-emerald-700" : "text-red-700"}>{single.match ? "outputs identical" : "MISMATCH"}</b></p>
-        <Outputs o={single.original} c={single.candidate} diffs={single.diffs} label={single.candidate_label} /></div>}
-    </div>}
-    <div className={card}>
-      <h2 className="mb-2 font-semibold">Differential testing (boundary values + seeded random)</h2>
-      <div className="flex items-center gap-3 text-sm">
-        <label>Seed <input type="number" className="w-32 rounded border px-2 py-1" value={seed} onChange={(e) => setSeed(Number(e.target.value))} /></label>
-        <label>Random cases <input type="number" min={0} max={500} className="w-20 rounded border px-2 py-1" value={rnd} onChange={(e) => setRnd(Number(e.target.value))} /></label>
-        <button className={btn} disabled={!fid} onClick={() => run(async () => { setDiff(await api.post(`/api/projects/${p.id}/twin/differential`, { file_id: fid, candidate: cand, seed, random_cases: rnd })); })}>Run differential</button>
+    if (!project) return;
+    let stop = false, timer: number | undefined;
+    const check = async () => {
+      try {
+        const jobs = await api.get<{ id: number; label: string; status: string; message: string }[]>(`/api/projects/${project.id}/jobs`);
+        for (const j of jobs) {
+          const prev = known.current[j.id];
+          if (prev && prev !== j.status && !["queued", "running"].includes(j.status))
+            notify(j.status === "succeeded" ? "ok" : j.status === "cancelled" ? "warn" : "bad", `${j.label} #${j.id} ${j.status}`, j.message);
+          known.current[j.id] = j.status;
+        }
+        if (!stop && jobs.some((j) => ["queued", "running"].includes(j.status))) timer = window.setTimeout(check, 3000);
+      } catch { /* project may have been switched */ }
+    };
+    check();
+    return () => { stop = true; if (timer) clearTimeout(timer); };
+  }, [project?.id, jobsTick]);
+  const unread = notes.filter((n) => !n.read).length;
+  return <div className="relative">
+    <Button size="sm" variant="ghost" aria-label="Notifications" onClick={() => { setOpenN(!openN); if (!openN) markRead(); }}>
+      Alerts{unread > 0 && <span className="rounded-sm bg-[var(--rp-accent)] px-1 text-[10px] text-white">{unread}</span>}</Button>
+    {openN && <div className="absolute right-0 top-9 z-40 w-96 rounded border border-[var(--rp-border-strong)] bg-[var(--rp-surface)] shadow-xl">
+      <div className="border-b border-[var(--rp-border)] px-3 py-2 text-xs font-semibold">Notifications</div>
+      <div className="max-h-96 overflow-y-auto">{notes.length === 0 ? <div className="px-3 py-4 text-xs text-[var(--rp-muted)]">Job completions and errors appear here.</div> :
+        notes.map((n) => <div key={n.id} className="border-b border-[var(--rp-border)] px-3 py-2 text-xs last:border-0">
+          <div className="flex items-center gap-2"><Badge tone={n.tone}>{n.tone === "ok" ? "done" : n.tone === "bad" ? "error" : "info"}</Badge><span className="font-medium">{n.title}</span><span className="ml-auto text-[var(--rp-muted)]">{ago(n.at)}</span></div>
+          {n.body && <div className="mt-1 line-clamp-3 text-[var(--rp-muted)]">{n.body}</div>}</div>)}</div></div>}
+  </div>;
+}
+
+function Settings({ onClose, theme, setTheme }: { onClose: () => void; theme: string; setTheme: (t: string) => void }) {
+  const { health } = useApp();
+  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
+    <div role="dialog" aria-label="Settings" className="w-[460px] rounded-md border border-[var(--rp-border-strong)] bg-[var(--rp-surface)] shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="border-b border-[var(--rp-border)] px-4 py-3 text-[13px] font-semibold">Settings</div>
+      <div className="space-y-4 px-4 py-4 text-[13px]">
+        <div className="flex items-center justify-between"><span>Theme</span><div className="flex gap-1">{["dark", "light"].map((t) => <Button key={t} size="sm" variant={theme === t ? "primary" : "secondary"} onClick={() => setTheme(t)}>{t}</Button>)}</div></div>
+        <div className="flex items-center justify-between"><span>Execution</span><span className="text-xs text-[var(--rp-muted)]">{health ? `${health.execution.mode}${health.execution.java_worker ? " · Java worker ready" : ""}` : "unknown"}</span></div>
+        <div className="flex items-center justify-between"><span>AI mode</span><span className="text-xs text-[var(--rp-muted)]">{health?.mode ?? "unknown"} (configure on the server; see Jobs & Modes)</span></div>
+        <Notice tone="warn"><b>Identity.</b> Approvals, waivers and releases record a typed name and a self-declared role. This is local demo mode, not authenticated enterprise authorization (no RBAC).</Notice>
+        <Button variant="ghost" onClick={() => { Object.keys(localStorage).filter((k) => k.startsWith("rp.")).forEach((k) => localStorage.removeItem(k)); location.reload(); }}>Reset local UI preferences</Button>
       </div>
-      {diff && <DiffReport d={diff} />}
-    </div>
-    <div className={card}>
-      <h2 className="mb-2 font-semibold">Benchmark (same 1001-case workload, 3 repeated isolated runs per subject)</h2>
-      <button className={btn} disabled={!fid} onClick={() => run(async () => { setBench(await api.post(`/api/projects/${p.id}/benchmark`, { file_id: fid, targets: ts.filter((t) => t.available).map((t) => t.id), repeats: 3 })); })}>Run benchmark (~3 min)</button>
-      {bench && <BenchTable b={bench} />}
-    </div>
-  </div>;
-}
-
-type Stat = { n: number; min: number; median: number; p95: number; max: number } | null;
-type Bench = { cases_per_run: number; repeats: number; definitions: Record<string, string>; subjects: Record<string, { aggregate: Record<string, Stat>; runs: { toolchain: string }[] }> };
-
-function BenchTable({ b }: { b: Bench }) {
-  const keys = ["host_wall_ms", "container_roundtrip_ms", "compile_ms", "first_case_ms", "case_latency_median_ms", "compile_peak_rss_kb", "exec_peak_rss_kb"];
-  const f = (s: Stat) => (s ? `${s.median} (${s.min}–${s.max})` : "n/a");
-  return <div className="mt-3 text-sm">
-    <table className="w-full"><thead className="text-left text-slate-500"><tr><th>Metric (median, min–max over {b.repeats} runs)</th>{Object.keys(b.subjects).map((s) => <th key={s}>{s}</th>)}</tr></thead>
-      <tbody>{keys.map((k) => <tr key={k} className="border-t"><td className="font-mono text-xs">{k}</td>{Object.values(b.subjects).map((s, i) => <td key={i} className="font-mono text-xs">{f(s.aggregate[k])}</td>)}</tr>)}
-        <tr className="border-t"><td className="text-xs">toolchain</td>{Object.values(b.subjects).map((s, i) => <td key={i} className="text-xs">{s.runs[0]?.toolchain}</td>)}</tr></tbody></table>
-    <ul className="mt-2 list-disc pl-5 text-xs text-slate-500">{Object.entries(b.definitions).map(([k, v]) => <li key={k}><b>{k}</b>: {v}</li>)}</ul>
-  </div>;
-}
-function DiffReport({ d }: { d: any }) {
-  const s = d.summary;
-  return <div className="mt-3 space-y-3 text-sm">
-    <div className={`rounded p-3 ${s.mismatches ? "bg-red-50 text-red-900" : "bg-emerald-50 text-emerald-900"}`}>
-      <b>{s.verdict}</b> · {s.cases} cases · {s.matches} matched · {s.mismatches} mismatched · seed {s.seed} · case-set {s.case_set_sha256.slice(0, 12)}… · {s.isolation}</div>
-    {s.headline && <div className="rounded border border-red-300 p-3">
-      <div className="font-semibold">Simplest counterexample ({s.headline.id})</div>
-      <div className="code">{Object.entries(s.headline.inputs).map(([k, v]) => `${k}=${v}`).join("  ")}</div>
-      <table className="mt-2 text-sm"><thead><tr className="text-left text-slate-500"><th className="pr-6">Output</th><th className="pr-6">Original COBOL</th><th>Candidate</th></tr></thead>
-        <tbody>{s.headline.diffs.map((x: Diff) => <tr key={x.key}><td className="pr-6 font-mono">{x.key}</td><td className="pr-6 font-mono">{x.original}</td><td className="font-mono text-red-700">{x.candidate}</td></tr>)}</tbody></table></div>}
-    {d.mismatches.length > 0 && <details><summary className="cursor-pointer">All mismatches ({d.mismatches.length})</summary>
-      <table className="mt-2 w-full text-xs"><tbody>{d.mismatches.map((m: { id: string; inputs: Record<string, string>; diffs: Diff[] }) =>
-        <tr key={m.id} className="border-t"><td className="pr-2 font-mono">{m.id}</td><td className="font-mono">{Object.values(m.inputs).join(" | ")}</td>
-          <td className="font-mono">{m.diffs.map((x) => `${x.key}: ${x.original} → ${x.candidate}`).join("; ")}</td></tr>)}</tbody></table></details>}
-  </div>;
-}
-
-function Runs({ p }: { p: Project }) {
-  const [runs, setRuns] = useState<any[]>([]);
-  useEffect(() => { api.get<typeof runs>(`/api/projects/${p.id}/runs`).then(setRuns); }, [p.id]);
-  return <div className={card}><h2 className="mb-2 font-semibold">Persisted execution runs</h2>
-    <table className="w-full text-sm"><thead className="text-left text-slate-500"><tr><th>#</th><th>Kind</th><th>Target</th><th>Candidate</th><th>Seed</th><th>Evidence</th><th>Result</th><th>When</th></tr></thead>
-      <tbody>{runs.map((r) => <tr key={r.id} className="border-t"><td>{r.id}</td><td>{r.kind}</td><td>{r.target ?? "-"}</td><td>{r.candidate}</td><td>{r.seed ?? "-"}</td>
-        <td className="text-xs" title={r.toolchain ? JSON.stringify(r.toolchain, null, 1) : ""}>{r.stale ? <span className="text-amber-700">stale: {r.stale_reasons.join("; ")}</span> : <span className="text-emerald-700">current</span>}</td>
-        <td>{r.kind === "differential" ? `${r.summary.mismatches}/${r.summary.cases} mismatches` : r.summary.match ? "match" : "mismatch"}</td>
-        <td>{new Date(r.created_at * 1000).toLocaleString()}</td></tr>)}</tbody></table></div>;
+      <div className="flex justify-end border-t border-[var(--rp-border)] px-4 py-2.5"><Button onClick={onClose}>Close</Button></div>
+    </div></div>;
 }

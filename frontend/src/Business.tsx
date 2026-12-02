@@ -1,25 +1,26 @@
 import { useEffect, useState } from "react";
 import { api, Project } from "./api";
+import { confirmAction } from "./ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Run = (fn: () => Promise<void>) => Promise<void>;
-const btn = "rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50";
-const btn2 = "rounded border px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50";
-const card = "rounded-lg border border-slate-200 bg-white p-4 shadow-sm space-y-2";
-const pre = "code max-h-80 overflow-auto rounded bg-slate-900 p-2 text-xs text-slate-100";
+const btn = "inline-flex h-8 items-center whitespace-nowrap rounded border border-transparent bg-[var(--rp-accent)] px-3 text-[13px] font-medium text-white hover:bg-[var(--rp-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45";
+const btn2 = "inline-flex h-7 items-center whitespace-nowrap rounded border border-[var(--rp-border-strong)] bg-[var(--rp-surface-2)] px-2 text-xs hover:bg-[var(--rp-subtle)] disabled:opacity-45";
+const card = "rounded-md border border-[var(--rp-border)] bg-[var(--rp-surface)] p-4 text-[13px] space-y-2";
+const pre = "code max-h-80 overflow-auto rounded border border-[var(--rp-border)] bg-[var(--rp-code-deep)] p-2 text-xs text-[#c3cbd5]";
 const PANELS = ["Database Migration", "Inventory Demo", "Time Machine", "Financial Impact", "Policy Manager",
   "History & Rollback", "Deployment Readiness"] as const;
 const STATUS: Record<string, string> = { pass: "bg-emerald-100 text-emerald-800", fail: "bg-red-100 text-red-800", missing: "bg-amber-100 text-amber-900",
   stale: "bg-orange-100 text-orange-900", waived: "bg-sky-100 text-sky-900", "not-applicable": "bg-slate-100 text-slate-600" };
 
-function useDatasets(p: Project) {
+export function useDatasets(p: Project) {
   const [ds, setDs] = useState<any[]>([]);
   const load = () => api.get<any[]>(`/api/projects/${p.id}/datasets`).then(setDs);
   useEffect(() => { load(); }, [p.id]);
   return { ds, load };
 }
 
-function useJob(onDone: (j: any) => void) {
+export function useJob(onDone: (j: any) => void) {
   const [job, setJob] = useState<any>(null);
   useEffect(() => {
     if (!job || !["queued", "running"].includes(job.status)) return;
@@ -29,7 +30,7 @@ function useJob(onDone: (j: any) => void) {
   return [job, setJob] as const;
 }
 
-function JobBar({ job, run, setJob }: { job: any; run: Run; setJob: (j: any) => void }) {
+export function JobBar({ job, run, setJob }: { job: any; run: Run; setJob: (j: any) => void }) {
   if (!job) return null;
   return <div className="space-y-1 text-xs">
     <div>{job.mode?.label ?? job.kind} #{job.id}: <b>{job.status}</b> · {job.message}</div>
@@ -39,7 +40,7 @@ function JobBar({ job, run, setJob }: { job: any; run: Run; setJob: (j: any) => 
   </div>;
 }
 
-function DataMigration({ p, run }: { p: Project; run: Run }) {
+export function DataMigration({ p, run }: { p: Project; run: Run }) {
   const { ds, load } = useDatasets(p);
   const [sel, setSel] = useState<number | null>(null);
   const [insp, setInsp] = useState<any>(null);
@@ -97,9 +98,9 @@ function DataMigration({ p, run }: { p: Project; run: Run }) {
   </div>;
 }
 
-function cobolFid(p: Project) { return p.files.find((f) => f.language === "cobol")?.id ?? null; }
+export function cobolFid(p: Project) { return p.files.find((f) => f.language === "cobol")?.id ?? null; }
 
-function InventoryDemo({ p, run }: { p: Project; run: Run }) {
+export function InventoryDemo({ p, run }: { p: Project; run: Run }) {
   const fid = cobolFid(p);
   const isInv = p.files.some((f) => f.path === "INVCTL.cbl");
   const faulty = p.files.find((f) => f.path === "faulty_migration_invctl.py");
@@ -117,7 +118,7 @@ function InventoryDemo({ p, run }: { p: Project; run: Run }) {
   </div>;
 }
 
-function TimeMachine({ p, run, onReplay }: { p: Project; run: Run; onReplay: (id: number) => void }) {
+export function TimeMachine({ p, run, onReplay }: { p: Project; run: Run; onReplay: (id: number) => void }) {
   const { ds, load } = useDatasets(p);
   const fid = cobolFid(p);
   const path = p.files.find((f) => f.language === "cobol")?.path ?? "";
@@ -164,7 +165,7 @@ function TimeMachine({ p, run, onReplay }: { p: Project; run: Run; onReplay: (id
   </div>;
 }
 
-function Impact({ p, run, replayId }: { p: Project; run: Run; replayId: number | null }) {
+export function Impact({ p, run, replayId }: { p: Project; run: Run; replayId: number | null }) {
   const [vol, setVol] = useState("1000");
   const [src, setSrc] = useState("observed-replay");
   const [rate, setRate] = useState("0.01");
@@ -194,7 +195,7 @@ function Impact({ p, run, replayId }: { p: Project; run: Run; replayId: number |
   </div>;
 }
 
-function PolicyManager({ p, run }: { p: Project; run: Run }) {
+export function PolicyManager({ p, run }: { p: Project; run: Run }) {
   const [vs, setVs] = useState<any[]>([]);
   const [content, setContent] = useState("");
   const [actor, setActor] = useState("");
@@ -204,7 +205,7 @@ function PolicyManager({ p, run }: { p: Project; run: Run }) {
   const load = () => api.get<any[]>(`/api/projects/${p.id}/policies`).then(setVs);
   useEffect(() => { load(); }, [p.id]);
   const fid = cobolFid(p);
-  const act = (v: any, action: string) => run(async () => { await api.post(`/api/projects/${p.id}/policies/${v.policy_id}/${v.version}`, { action, actor, role, note: `${action} in UI` }); await load(); });
+  const act = (v: any, action: string) => run(async () => { if (action !== "submit" && !(await confirmAction(`${action === "approve" ? "Approve" : "Reject"} ${v.policy_id} v${v.version}?`, `Recorded as ${actor} (${role}). Local demo identity: typed name and self-declared role, not authenticated authorization.`, { confirm: action === "approve" ? "Approve" : "Reject", danger: action !== "approve" }))) return; await api.post(`/api/projects/${p.id}/policies/${v.policy_id}/${v.version}`, { action, actor, role, note: `${action} in UI` }); await load(); });
   return <div className="space-y-3">
     <div className={card}>
       <div className="flex flex-wrap items-center gap-2 text-sm"><button className={btn} onClick={() => run(async () => { await api.post(`/api/projects/${p.id}/policies/demo`); await load(); })}>Register demo payroll policy (v1, approved)</button>
@@ -234,7 +235,7 @@ function PolicyManager({ p, run }: { p: Project; run: Run }) {
   </div>;
 }
 
-function HistoryPanel({ p, run }: { p: Project; run: Run }) {
+export function HistoryPanel({ p, run }: { p: Project; run: Run }) {
   const [vs, setVs] = useState<any[]>([]);
   const [a, setA] = useState<number | "">("");
   const [b, setB] = useState<number | "">("");
@@ -250,7 +251,7 @@ function HistoryPanel({ p, run }: { p: Project; run: Run }) {
       <h3 className="font-semibold">Releases</h3>
       <div className="flex items-center gap-2 text-sm"><input className="rounded border px-2 py-1" placeholder="your name" value={actor} onChange={(e) => setActor(e.target.value)} /><button className={btn2} onClick={() => run(load)}>refresh</button></div>
       <table className="w-full text-xs"><tbody>{rels.map((r) => <tr key={r.id} className="border-t"><td>#{r.id}</td><td>{r.kind}{r.rollback_of ? ` of #${r.rollback_of}` : ""}</td><td>{r.candidate}</td><td>{r.target}</td><td className="font-mono">{r.candidate_sha256.slice(0, 12)}…</td><td>{r.active ? <b className="text-emerald-700">ACTIVE</b> : ""}</td>
-        <td>{!r.active && <button className={btn2} disabled={!actor} onClick={() => run(async () => { try { setRb(await api.post(`/api/projects/${p.id}/releases/${r.id}/rollback`, { actor })); } catch (e) { setRb({ error: (e as Error).message }); } await load(); })}>roll back to this</button>}</td></tr>)}</tbody></table>
+        <td>{!r.active && <button className={btn2} disabled={!actor} onClick={() => run(async () => { if (!(await confirmAction(`Roll back to release #${r.id}?`, "Gates are re-evaluated on current evidence; stale differential evidence is re-run on the restored artifact. A new rollback release becomes active if the gates pass.", { confirm: "Roll back" }))) return; try { setRb(await api.post(`/api/projects/${p.id}/releases/${r.id}/rollback`, { actor })); } catch (e) { setRb({ error: (e as Error).message }); } await load(); })}>roll back to this</button>}</td></tr>)}</tbody></table>
       {rb && <div className="text-xs">{rb.error ? <span className="text-red-700">Rollback blocked: {rb.error}</span> : <>Rolled back: new release #{rb.id} restores release #{rb.rollback_of} (artifact sha {rb.candidate_sha256.slice(0, 12)}…, integrity {JSON.stringify(rb.integrity)}). {rb.rollback_notes?.join(" ")}</>}</div>}
     </div>
     <div className={card}>
@@ -268,7 +269,7 @@ function HistoryPanel({ p, run }: { p: Project; run: Run }) {
   </div>;
 }
 
-function Readiness({ p, run }: { p: Project; run: Run }) {
+export function Readiness({ p, run }: { p: Project; run: Run }) {
   const fid = cobolFid(p);
   const [cand, setCand] = useState("generated:python");
   const [ev, setEv] = useState<any>(null);
@@ -282,14 +283,14 @@ function Readiness({ p, run }: { p: Project; run: Run }) {
       <select className="rounded border" value={cand} onChange={(e) => { setCand(e.target.value); setEv(null); }}>{cands.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
       <button className={btn} onClick={evalNow}>Evaluate release gates</button>
       <input className="rounded border px-2 py-1" placeholder="your name" value={actor} onChange={(e) => setActor(e.target.value)} />
-      <button className={btn2} disabled={!actor} onClick={() => run(async () => { await api.post(`/api/projects/${p.id}/releases/approve`, { file_id: fid, candidate: cand, approver: actor, role: "business-owner", note: "approved in UI" }); evalNow(); })}>Business-owner approval</button>
-      <button className={btn + " bg-emerald-700"} disabled={!actor || !ev?.ready} onClick={() => run(async () => { try { setMsg(await api.post(`/api/projects/${p.id}/releases`, { file_id: fid, candidate: cand, actor })); } catch (e) { setMsg({ error: (e as Error).message }); } })}>Controlled demo release</button></div>
+      <button className={btn2} disabled={!actor} onClick={() => run(async () => { if (!(await confirmAction("Record business-owner release approval?", `Recorded as ${actor}. Local demo identity: not authenticated enterprise authorization.`, { confirm: "Approve", danger: false }))) return; await api.post(`/api/projects/${p.id}/releases/approve`, { file_id: fid, candidate: cand, approver: actor, role: "business-owner", note: "approved in UI" }); evalNow(); })}>Business-owner approval</button>
+      <button className={btn + " bg-emerald-700"} disabled={!actor || !ev?.ready} onClick={() => run(async () => { if (!(await confirmAction("Create a controlled demo release?", "Copies the verified artifact and manifest into data/releases and marks it active. Nothing is deployed to production.", { confirm: "Release", danger: false }))) return; try { setMsg(await api.post(`/api/projects/${p.id}/releases`, { file_id: fid, candidate: cand, actor })); } catch (e) { setMsg({ error: (e as Error).message }); } })}>Controlled demo release</button></div>
     <p className="text-xs text-slate-500">Releases copy the verified artifact and its manifest into data/releases. Nothing is deployed to production. Local demo mode: approvals are by typed name, not authenticated RBAC.</p>
     {ev && <>
       <div className={`text-lg font-semibold ${ev.ready ? "text-emerald-700" : "text-red-700"}`}>{ev.ready ? "READY for controlled release" : `BLOCKED by: ${ev.blocking.join(", ")}`}</div>
       <table className="w-full text-xs"><thead className="text-left text-slate-500"><tr><th>Gate</th><th>Status</th><th>Required</th><th>Detail</th><th></th></tr></thead>
         <tbody>{ev.gates.map((g: any) => <tr key={g.gate} className="border-t align-top"><td className="font-mono">{g.gate}</td><td><span className={`rounded px-2 ${STATUS[g.status]}`}>{g.status}</span></td><td>{g.required ? "yes" : "no"}{g.waivable ? " · waivable" : ""}</td><td>{g.detail}</td>
-          <td>{g.waivable && ["fail", "missing", "stale"].includes(g.status) && <button className={btn2} disabled={!actor || reason.length < 10} onClick={() => run(async () => setEv(await api.post(`/api/projects/${p.id}/gates/waive`, { file_id: fid, candidate: cand, gate: g.gate, reason, approver: actor, role: "business-owner" })))}>accept risk</button>}</td></tr>)}</tbody></table>
+          <td>{g.waivable && ["fail", "missing", "stale"].includes(g.status) && <button className={btn2} disabled={!actor || reason.length < 10} onClick={() => run(async () => { if (!(await confirmAction(`Accept risk for gate ${g.gate}?`, `The gate will show as WAIVED (never verified), recorded as ${actor} (business-owner, self-declared). New evidence voids the waiver.`, { confirm: "Accept risk" }))) return; setEv(await api.post(`/api/projects/${p.id}/gates/waive`, { file_id: fid, candidate: cand, gate: g.gate, reason, approver: actor, role: "business-owner" })); })}>accept risk</button>}</td></tr>)}</tbody></table>
       <input className="w-full rounded border px-2 py-1 text-xs" placeholder="documented risk-acceptance reason (required for waivers, >= 10 chars)" value={reason} onChange={(e) => setReason(e.target.value)} />
       <p className="text-xs text-slate-500">To satisfy gates, run the evidence in other tabs: Digital Twin differential, Verification symbolic check, Enterprise security scan, and policy evaluation where a policy exists. {ev.note}</p></>}
     {msg && <div className="text-xs">{msg.error ? <span className="text-red-700">{msg.error}</span> : <>Release #{msg.id} created ({msg.kind}); integrity {JSON.stringify(msg.integrity)}; active {String(msg.active)}</>}</div>}

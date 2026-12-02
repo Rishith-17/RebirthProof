@@ -18,6 +18,14 @@ Enterprise intelligence (Phase 3): dependency map, Ask Your Legacy, generated do
 
 Business intelligence (Phase 4): CSV/SQLite data migration with exact reconciliation, inventory demo, Time Machine replay, financial impact, policy manager, deployment gates, history and rollback. See [docs/BUSINESS.md](docs/BUSINESS.md) and the **Business** tab.
 
-Demo: click **Load demo**, or upload a ZIP of `samples/wholesale`. Then open **Digital Twin**, pick the candidate `faulty_migration_whlbill.py` and click **Run differential**.
+Product experience (Phase 5): a grouped sidebar (Overview, Understand, Modernize, Verify, Business, Release), Ctrl+K command palette, global search, dark and light themes, Command Center, Resurrection Studio, Verification Lab and a Proof Passport viewer. Screenshots are in [docs/screenshots](docs/screenshots).
+
+Demo: click **Demo guide** in the top bar and follow the steps (load wholesale billing, choose Python or Java, execute the faulty migration, review the repair, open the passport). Every step runs for real; recorded evidence shows when it was recorded.
+
+UI end-to-end tests (needs Docker workers; starts its own server on port 8017 with a temporary data directory):
+
+```powershell
+cd frontend; npx playwright install chromium; npm run test:e2e
+```
 
 See [PROJECT_STATUS.md](PROJECT_STATUS.md) and [docs/COBOL_SUBSET.md](docs/COBOL_SUBSET.md).

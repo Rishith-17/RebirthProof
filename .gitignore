@@ -10,3 +10,5 @@ frontend/dist/
 .env
 .kiro/.last_check.json
 .kiro/.tests.lock
+frontend/test-results/
+frontend/playwright-report/

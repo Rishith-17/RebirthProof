@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useState } from "react";
 import { api, Diff, Project } from "./api";
+import { confirmAction } from "./ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Run = (fn: () => Promise<void>) => Promise<void>;
-const btn = "rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50";
-const card = "rounded-lg border border-slate-200 bg-white p-4 shadow-sm space-y-2";
-const pre = "code max-h-80 overflow-auto rounded bg-slate-900 p-2 text-xs text-slate-100";
+const btn = "inline-flex h-8 items-center whitespace-nowrap rounded border border-transparent bg-[var(--rp-accent)] px-3 text-[13px] font-medium text-white hover:bg-[var(--rp-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45";
+const card = "rounded-md border border-[var(--rp-border)] bg-[var(--rp-surface)] p-4 text-[13px] space-y-2";
+const pre = "code max-h-80 overflow-auto rounded border border-[var(--rp-border)] bg-[var(--rp-code-deep)] p-2 text-xs text-[#c3cbd5]";
 const STATE_COLORS: Record<string, string> = {
   "formally-verified": "bg-emerald-200 text-emerald-900", tested: "bg-emerald-100 text-emerald-800",
   mapped: "bg-sky-100 text-sky-800", discovered: "bg-slate-100", missing: "bg-red-200 text-red-900",
@@ -54,13 +55,13 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
       <select className="rounded border px-2 py-1 text-sm" value={fid ?? ""} onChange={(e) => setFid(Number(e.target.value))}>
         {cobols.map((f) => <option key={f.id} value={f.id}>{f.path}</option>)}</select>
       <span className="text-sm">Candidate:</span>
-      <select className="rounded border px-2 py-1 text-sm" value={cand} onChange={(e) => setCand(e.target.value)}>
+      <select data-testid="lab-candidate" className="rounded border px-2 py-1 text-sm" value={cand} onChange={(e) => setCand(e.target.value)}>
         {candOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
       <span className="text-xs text-slate-500">All executions run in isolated Docker workers. Long operations take 1–4 minutes.</span>
     </div>
 
     <div className={card}>
-      <h2 className="font-semibold">1 · Counterexample investigation (bug hunt)</h2>
+      <h2 id="vl-hunt" className="scroll-mt-16 font-semibold">1 · Counterexample investigation (bug hunt)</h2>
       <p className="text-xs text-slate-500">Boundary values + Hypothesis-generated + precision + invalid inputs, one batched worker run per side, then minimisation.</p>
       <button className={btn} disabled={!fid} onClick={() => run(async () => setHunt(await post("hunt")))}>Hunt for bugs</button>
       {hunt && <div className="space-y-2 text-sm">
@@ -77,7 +78,7 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
     </div>
 
     <div className={card}>
-      <h2 className="font-semibold">2 · Mathematical verification (bounded Z3)</h2>
+      <h2 id="vl-formal" className="scroll-mt-16 font-semibold">2 · Mathematical verification (bounded Z3)</h2>
       <button className={btn} disabled={!fid} onClick={() => run(async () => setFormal(await post("formal")))}>Run symbolic check</button>
       {formal && <div className="space-y-1 text-sm">
         <div>Status <b className={formal.status === "UNSAT" ? "text-emerald-700" : formal.status === "SAT" ? "text-red-700" : "text-amber-700"}>{formal.status}</b> · {formal.solver} · paths {JSON.stringify(formal.paths)} · {formal.pairs_checked} pairs · {formal.duration_ms} ms {formal.cached ? "(cached)" : ""}</div>
@@ -96,7 +97,7 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
     </div>
 
     <div className={card}>
-      <h2 className="font-semibold">3 · Repair review (self-healing)</h2>
+      <h2 id="vl-repair" className="scroll-mt-16 font-semibold">3 · Repair review (self-healing)</h2>
       <p className="text-xs text-slate-500">Deterministic operator/constant patches only, at most 2 attempts per defect; each is re-tested on failing cases, the 1001-case regression set and the symbolic check. Nothing is accepted without approval.</p>
       <button className={btn} disabled={!fid} onClick={() => run(async () => { setRep(await post("repairs")); await loadRepairs(); })}>Propose repair</button>
       {rep && <div className="text-sm">Status <b>{rep.status}</b>{rep.defect && <> · defect {rep.defect.rule_id} ({rep.defect.condition}) · lines {rep.localised_lines?.join(",")}</>} · AI fallback {rep.ai_fallback}</div>}
@@ -108,8 +109,8 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
         <pre className={pre}>{repDetail.patch}</pre>
         <div className="flex items-center gap-2 text-sm">
           <input placeholder="Approver name" className="rounded border px-2 py-1" value={approver} onChange={(e) => setApprover(e.target.value)} />
-          <button className={btn} disabled={!approver || repDetail.status !== "proposed"} onClick={() => run(async () => { setRepDetail(await api.post(`/api/projects/${p.id}/repairs/${repDetail.id}/decision`, { decision: "approve", approver, role: "reviewer", note: "approved in UI" })); await loadRepairs(); })}>Approve</button>
-          <button className={btn + " bg-slate-600"} disabled={!approver || !["proposed", "awaiting-business-approval"].includes(repDetail.status)} onClick={() => run(async () => { setRepDetail(await api.post(`/api/projects/${p.id}/repairs/${repDetail.id}/decision`, { decision: "reject", approver, role: "reviewer", note: "rejected in UI" })); await loadRepairs(); })}>Reject</button>
+          <button className={btn} disabled={!approver || repDetail.status !== "proposed"} onClick={() => run(async () => { if (!(await confirmAction(`Approve repair #${repDetail.id}?`, `The patched candidate becomes the accepted candidate for ${repDetail.target}. Recorded as ${approver} (local demo identity, not authenticated).`, { confirm: "Approve repair", danger: false }))) return; setRepDetail(await api.post(`/api/projects/${p.id}/repairs/${repDetail.id}/decision`, { decision: "approve", approver, role: "reviewer", note: "approved in UI" })); await loadRepairs(); })}>Approve</button>
+          <button className={btn + " bg-slate-600"} disabled={!approver || !["proposed", "awaiting-business-approval"].includes(repDetail.status)} onClick={() => run(async () => { if (!(await confirmAction(`Reject repair #${repDetail.id}?`, "The repair is marked rejected and cannot be accepted later.", { confirm: "Reject" }))) return; setRepDetail(await api.post(`/api/projects/${p.id}/repairs/${repDetail.id}/decision`, { decision: "reject", approver, role: "reviewer", note: "rejected in UI" })); await loadRepairs(); })}>Reject</button>
           <span className="text-xs">status: <b>{repDetail.status}</b> · approvals {repDetail.approvals.length}</span>
         </div>
         <details className="text-xs"><summary className="cursor-pointer">Before / after</summary><div className="grid grid-cols-2 gap-2"><pre className={pre}>{repDetail.before}</pre><pre className={pre}>{repDetail.after}</pre></div></details>
@@ -117,7 +118,7 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
     </div>
 
     <div className={card}>
-      <h2 className="font-semibold">4 · Business-rule coverage (Ghost Rule Detector)</h2>
+      <h2 id="vl-coverage" className="scroll-mt-16 font-semibold">4 · Business-rule coverage (Ghost Rule Detector)</h2>
       <p className="text-xs text-slate-500">Uses the latest differential/hunt run and symbolic result for this exact candidate. A mapping alone is never behavioural verification.</p>
       <button className={btn} disabled={!fid} onClick={() => run(async () => setCov(await api.get(`/api/projects/${p.id}/coverage?file_id=${fid}&candidate=${encodeURIComponent(cand)}`)))}>Analyse rule coverage</button>
       {cov && <div className="text-sm">
@@ -138,7 +139,7 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
     </div>
 
     <div className={card}>
-      <h2 className="font-semibold">5 · Legacy policy violations (independent business policy)</h2>
+      <h2 id="vl-policy" className="scroll-mt-16 font-semibold">5 · Legacy policy violations (independent business policy)</h2>
       {!hasPolicy && <p className="text-xs text-slate-500">This project has no approved policy (.json). Load the payroll demo to see this panel in action.</p>}
       <button className={btn} disabled={!fid || !hasPolicy} onClick={() => run(async () => setPol(await post("policy", { file_id: fid, candidates: [cand, ...(cand.startsWith("generated:") ? [cand === "generated:java" ? "generated:python" : "generated:java"] : [])] })))}>Evaluate against policy</button>
       {pol && <div className="text-sm">
@@ -152,7 +153,7 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
     </div>
 
     <div className={card}>
-      <h2 className="font-semibold">6 · Mutation testing</h2>
+      <h2 id="vl-mutation" className="scroll-mt-16 font-semibold">6 · Mutation testing</h2>
       <button className={btn} disabled={!fid} onClick={() => run(async () => setMut(await post("mutation", { ...body, limit: 30 })))}>Run mutation tests (30 mutants)</button>
       {mut && <div className="text-sm">
         <div>Score <b>{mut.summary.mutation_score ?? "n/a"}</b> = killed {mut.summary.counts.killed} / ({mut.summary.counts.killed} + survived {mut.summary.counts.survived}); invalid {mut.summary.counts.invalid} and timed-out {mut.summary.counts["timed-out"]} excluded · {mut.summary.mutants_selected} of {mut.summary.mutants_enumerated} mutants · suite {mut.summary.suite_cases} cases</div>
@@ -162,7 +163,7 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
     </div>
 
     <div className={card}>
-      <h2 className="font-semibold">7 · Proof Passport</h2>
+      <h2 id="vl-passport" className="scroll-mt-16 font-semibold">7 · Proof Passport</h2>
       <p className="text-xs text-slate-500">Bundles the evidence recorded for this exact candidate. A hash proves integrity, not correctness. Verify with <code>python scripts/verify_passport.py passport.json --rerun</code>.</p>
       <button className={btn} disabled={!fid} onClick={() => run(async () => setPp(await post("passport")))}>Export Proof Passport</button>
       {pp && <div className="space-y-2 text-sm">

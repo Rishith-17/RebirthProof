@@ -2,30 +2,31 @@ import { useEffect, useMemo, useState } from "react";
 import { Background, Controls, MiniMap, ReactFlow, type Edge, type Node } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { api, Project } from "./api";
+import { confirmAction } from "./ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Run = (fn: () => Promise<void>) => Promise<void>;
-const btn = "rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50";
-const card = "rounded-lg border border-slate-200 bg-white p-4 shadow-sm space-y-2";
-const pre = "code max-h-96 overflow-auto rounded bg-slate-900 p-2 text-xs text-slate-100";
+const btn = "inline-flex h-8 items-center whitespace-nowrap rounded border border-transparent bg-[var(--rp-accent)] px-3 text-[13px] font-medium text-white hover:bg-[var(--rp-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45";
+const card = "rounded-md border border-[var(--rp-border)] bg-[var(--rp-surface)] p-4 text-[13px] space-y-2";
+const pre = "code max-h-96 overflow-auto rounded border border-[var(--rp-border)] bg-[var(--rp-code-deep)] p-2 text-xs text-[#c3cbd5]";
 const PANELS = ["Dependency Map", "Ask Your Legacy", "Documentation", "Planner", "Security", "API Playground",
   "Generated App", "Adaptive Tests", "Jobs & AI"] as const;
 const COLS: Record<string, number> = { paragraph: 0, rule: 1, condition: 2, data: 3, output: 4 };
 const COLORS: Record<string, string> = { paragraph: "#c7d2fe", rule: "#fde68a", condition: "#fbcfe8", data: "#bbf7d0", output: "#fecaca" };
 
-function Picker({ p, fid, setFid }: { p: Project; fid: number | null; setFid: (n: number) => void }) {
+export function Picker({ p, fid, setFid }: { p: Project; fid: number | null; setFid: (n: number) => void }) {
   const files = p.files.filter((f) => f.language === "cobol");
   useEffect(() => { if (fid === null && files.length) setFid(files[0].id); }, [p.id]);
   return <select className="rounded border px-2 py-1 text-sm" value={fid ?? ""} onChange={(e) => setFid(Number(e.target.value))}>
     {files.map((f) => <option key={f.id} value={f.id}>{f.path}</option>)}</select>;
 }
 
-function Cite({ c }: { c: any }) {
+export function Cite({ c }: { c: any }) {
   return c.type === "source" ? <span className="rounded bg-sky-100 px-1 font-mono">{c.file}:{c.start_line}-{c.end_line}</span>
     : <span className="rounded bg-amber-100 px-1 font-mono">{c.table}#{c.id}</span>;
 }
 
-function DependencyMap({ p, fid, run }: { p: Project; fid: number; run: Run }) {
+export function DependencyMap({ p, fid, run }: { p: Project; fid: number; run: Run }) {
   const [g, setG] = useState<any>(null);
   const [kinds, setKinds] = useState<Record<string, boolean>>({ paragraph: true, data: true, output: true, condition: false, rule: false });
   const [sel, setSel] = useState<string | null>(null);
@@ -78,8 +79,8 @@ function DependencyMap({ p, fid, run }: { p: Project; fid: number; run: Run }) {
   </div>;
 }
 
-function Ask({ p, run }: { p: Project; run: Run }) {
-  const [q, setQ] = useState("How is the quantity discount calculated?");
+export function Ask({ p, run, initial }: { p: Project; run: Run; initial?: string }) {
+  const [q, setQ] = useState(initial || "How is the quantity discount calculated?");
   const [mode, setMode] = useState("deterministic");
   const [r, setR] = useState<any>(null);
   return <div className={card}>
@@ -95,7 +96,7 @@ function Ask({ p, run }: { p: Project; run: Run }) {
   </div>;
 }
 
-function Docs({ p, fid, run }: { p: Project; fid: number; run: Run }) {
+export function Docs({ p, fid, run }: { p: Project; fid: number; run: Run }) {
   const [d, setD] = useState<any>(null);
   const [fresh, setFresh] = useState<any>(null);
   const gen = (kind: string) => run(async () => { const x = await api.get<any>(`/api/projects/${p.id}/docs?file_id=${fid}&kind=${kind}`); setD(x); setFresh(await api.get(`/api/projects/${p.id}/artifacts/${x.artifact_id}/freshness`)); });
@@ -108,7 +109,7 @@ function Docs({ p, fid, run }: { p: Project; fid: number; run: Run }) {
   </div>;
 }
 
-function Planner({ p, fid, run }: { p: Project; fid: number; run: Run }) {
+export function Planner({ p, fid, run }: { p: Project; fid: number; run: Run }) {
   const [team, setTeam] = useState("");
   const [r, setR] = useState<any>(null);
   return <div className={card}>
@@ -127,7 +128,7 @@ function Planner({ p, fid, run }: { p: Project; fid: number; run: Run }) {
   </div>;
 }
 
-function Security({ p, run }: { p: Project; run: Run }) {
+export function Security({ p, run }: { p: Project; run: Run }) {
   const [r, setR] = useState<any>(null);
   return <div className={card}>
     <button className={btn} onClick={() => run(async () => setR(await api.post(`/api/projects/${p.id}/security`)))}>Run security autopsy</button>
@@ -140,20 +141,20 @@ function Security({ p, run }: { p: Project; run: Run }) {
   </div>;
 }
 
-function useContract(p: Project, fid: number) {
+export function useContract(p: Project, fid: number) {
   const [c, setC] = useState<any>(null);
   useEffect(() => { api.get(`/api/projects/${p.id}/apis/${fid}/contract`).then(setC); }, [fid]);
   return c;
 }
 
-function FormFields({ c, values, setValues }: { c: any; values: Record<string, string>; setValues: (v: Record<string, string>) => void }) {
+export function FormFields({ c, values, setValues }: { c: any; values: Record<string, string>; setValues: (v: Record<string, string>) => void }) {
   return <div className="flex flex-wrap gap-3">{Object.entries(c.request_schema.properties).map(([k, s]: any) =>
     <label key={k} className="text-xs">{k} <span className="text-slate-400">{s.description}</span><br />
       {s.enum ? <select className="rounded border px-2 py-1 text-sm" value={values[k] ?? ""} onChange={(e) => setValues({ ...values, [k]: e.target.value })}><option value="" />{s.enum.map((v: string) => <option key={v}>{v}</option>)}</select>
         : <input className={`w-32 rounded border px-2 py-1 text-sm ${values[k] && !new RegExp(s.pattern).test(values[k]) ? "border-red-500" : ""}`} value={values[k] ?? ""} onChange={(e) => setValues({ ...values, [k]: e.target.value })} />}</label>)}</div>;
 }
 
-function ApiPlayground({ p, fid, run }: { p: Project; fid: number; run: Run }) {
+export function ApiPlayground({ p, fid, run }: { p: Project; fid: number; run: Run }) {
   const c = useContract(p, fid);
   const [body, setBody] = useState("");
   const [engine, setEngine] = useState("cobol");
@@ -172,7 +173,7 @@ function ApiPlayground({ p, fid, run }: { p: Project; fid: number; run: Run }) {
   </div>;
 }
 
-function GeneratedApp({ p, fid, run }: { p: Project; fid: number; run: Run }) {
+export function GeneratedApp({ p, fid, run }: { p: Project; fid: number; run: Run }) {
   const c = useContract(p, fid);
   const [values, setValues] = useState<Record<string, string>>({});
   const [cmp, setCmp] = useState<any>(null);
@@ -193,7 +194,7 @@ function GeneratedApp({ p, fid, run }: { p: Project; fid: number; run: Run }) {
   </div>;
 }
 
-function Adaptive({ p, fid, run }: { p: Project; fid: number; run: Run }) {
+export function Adaptive({ p, fid, run }: { p: Project; fid: number; run: Run }) {
   const [cand, setCand] = useState("generated:python");
   const [mut, setMut] = useState<any>(null);
   const [r, setR] = useState<any>(null);
@@ -209,7 +210,7 @@ function Adaptive({ p, fid, run }: { p: Project; fid: number; run: Run }) {
   </div>;
 }
 
-function JobsAI({ p, fid, run }: { p: Project; fid: number; run: Run }) {
+export function JobsAI({ p, fid, run }: { p: Project; fid: number; run: Run }) {
   const [cand, setCand] = useState("generated:python");
   const [jobs, setJobs] = useState<any[]>([]);
   const [cur, setCur] = useState<any>(null);
@@ -234,7 +235,7 @@ function JobsAI({ p, fid, run }: { p: Project; fid: number; run: Run }) {
       {cur && <div className="space-y-1 text-sm">
         <div><b>{cur.mode.label}</b> job #{cur.id}: {cur.status} · {cur.message}</div>
         <div className="h-3 w-full rounded bg-slate-200"><div className="h-3 rounded bg-indigo-600" style={{ width: `${Math.round(cur.progress * 100)}%` }} /></div>
-        {["queued", "running"].includes(cur.status) && <button className={btn + " bg-red-600"} onClick={() => run(async () => setCur(await api.post(`/api/jobs/${cur.id}/cancel`)))}>Cancel</button>}
+        {["queued", "running"].includes(cur.status) && <button className={btn + " bg-red-600"} onClick={() => run(async () => { if (!(await confirmAction("Cancel this job?", "Running worker containers for this job are stopped. Evidence already recorded is kept; this step will need to be re-run.", { confirm: "Cancel job" }))) return; setCur(await api.post(`/api/jobs/${cur.id}/cancel`)); })}>Cancel</button>}
         <div className="text-xs">{cur.steps.map((s: any) => `${s.step} ${s.ms} ms`).join(" · ")}</div>
         {cur.result && <pre className={pre}>{JSON.stringify(cur.result, null, 1)}</pre>}
         {cur.error && <div className="text-xs text-red-700">{cur.error.split("\n")[0]}</div>}</div>}
