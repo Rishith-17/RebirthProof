@@ -1,0 +1,411 @@
+{
+ "server": "http://127.0.0.1:8018",
+ "started": "2026-12-02 16:40:21",
+ "sections": {
+  "differential_generated_targets": {
+   "evidence_kind": "deterministic differential (boundary + seeded random cases), tested inputs only",
+   "ok": true,
+   "python": {
+    "cases": 1001,
+    "mismatches": 0,
+    "verdict": "EQUIVALENT-ON-TESTED-INPUTS",
+    "seed": 20261130,
+    "case_set_sha256": "8724747e3c96649279e0fff1899a9767090b3cc36bbbc732eef8255012c087da"
+   },
+   "java": {
+    "cases": 1001,
+    "mismatches": 0,
+    "verdict": "EQUIVALENT-ON-TESTED-INPUTS",
+    "seed": 20261130,
+    "case_set_sha256": "8724747e3c96649279e0fff1899a9767090b3cc36bbbc732eef8255012c087da"
+   },
+   "seconds": 62.8
+  },
+  "billing_counterexample_and_repair": {
+   "evidence_kind": "SEEDED defect (faulty fixtures); hunt = boundary + Hypothesis + precision + invalid inputs",
+   "ok": true,
+   "faulty_python_differential": {
+    "cases": 1001,
+    "mismatches": 48,
+    "verdict": "MISMATCH-DETECTED"
+   },
+   "faulty_java_differential": {
+    "cases": 1001,
+    "mismatches": 48,
+    "verdict": "MISMATCH-DETECTED"
+   },
+   "qty100_price100": {
+    "cobol_TOTAL": "9000.00",
+    "candidate_TOTAL": "10000.00",
+    "match": false
+   },
+   "hunt": {
+    "cases": 1212,
+    "origins": {
+     "boundary-product": 896,
+     "hypothesis": 186,
+     "invalid": 5,
+     "precision": 25,
+     "seeded-random": 100
+    },
+    "outcomes": {
+     "match": 1163,
+     "behavioral-mismatch": 49,
+     "execution-error": 0,
+     "timeout": 0,
+     "unsupported-semantics": 0,
+     "original-error": 0,
+     "original-timeout": 0
+    },
+    "minimal_counterexample": {
+     "inputs": {
+      "IN-CUST-TYPE": "S",
+      "IN-QTY": "100",
+      "IN-UNIT-PRICE": "100.00",
+      "IN-TAX-FLAG": "N",
+      "IN-FREIGHT-FLAG": "N"
+     },
+     "diffs": [
+      {
+       "key": "DISCOUNT-RATE",
+       "original": "0.10",
+       "candidate": "0.00"
+      },
+      {
+       "key": "DISCOUNT",
+       "original": "1000.00",
+       "candidate": "0.00"
+      },
+      {
+       "key": "NET",
+       "original": "9000.00",
+       "candidate": "10000.00"
+      },
+      {
+       "key": "TOTAL",
+       "original": "9000.00",
+       "candidate": "10000.00"
+      }
+     ],
+     "stdin": "S001000010000NN\n",
+     "rounds": 0
+    },
+    "affected_rules": [
+     "BR-012 IN-QTY >= 100",
+     "BR-001 WS-REJECT-REASON NOT = SPACES",
+     "BR-002 NOT CUST-STANDARD AND NOT CUST-PREFERRED"
+    ]
+   },
+   "repair": {
+    "status": "proposed",
+    "defect": "BR-012 IN-QTY >= 100",
+    "evidence": {
+     "mutation": {
+      "id": "42bedbb80f",
+      "op": "ROR",
+      "line": 46,
+      "col": 13,
+      "original": ">",
+      "replacement": ">=",
+      "description": "> -> >="
+     },
+     "defect_rule": "BR-012",
+     "failing_cases": {
+      "rerun": 49,
+      "now_matching": 49
+     },
+     "regression": {
+      "run_id": 7,
+      "cases": 1001,
+      "mismatches": 0,
+      "verdict": "EQUIVALENT-ON-TESTED-INPUTS"
+     },
+     "symbolic": {
+      "verification_id": 1,
+      "status": "UNSAT"
+     }
+    },
+    "patch": "--- a/file:faulty_migration_whlbill.py\n+++ b/repair-1\n@@ -43,7 +43,7 @@\n         rate = Decimal(\"0.15\")\n     elif qty >= 500:\n         rate = Decimal(\"0.12\")\n-    elif qty > 100:  # SEEDED DEFECT: original COBOL uses >= 100\n+    elif qty >= 100:  # SEEDED DEFECT: original COBOL uses >= 100\n         rate = Decimal(\"0.10\")\n     else:\n         rate = Decimal(\"0\")\n",
+    "note": "proposed only; acceptance needs a named reviewer (local demo identity)"
+   },
+   "seconds": 228.9
+  },
+  "mathematical_verification": {
+   "evidence_kind": "bounded Z3 check over the declared input domain only",
+   "ok": true,
+   "generated_python": {
+    "status": "UNSAT",
+    "scope": "bounded symbolic check of the declared domain only; not a whole-program correctness proof",
+    "domain": [
+     {
+      "field": "IN-CUST-TYPE",
+      "kind": "categorical",
+      "values": [
+       "S",
+       "P",
+       "X"
+      ],
+      "note": "'X' = invalid marker"
+     },
+     {
+      "field": "IN-QTY",
+      "kind": "numeric",
+      "pic": "9(5)",
+      "range": "0..99999 (digits only)"
+     },
+     {
+      "field": "IN-UNIT-PRICE",
+      "kind": "numeric",
+      "pic": "9(5)V99",
+      "range": "0..99999.99 (digits only)"
+     },
+     {
+      "field": "IN-TAX-FLAG",
+      "kind": "categorical",
+      "values": [
+       "Y",
+       "N",
+       "X"
+      ],
+      "note": "'X' = invalid marker"
+     },
+     {
+      "field": "IN-FREIGHT-FLAG",
+      "kind": "categorical",
+      "values": [
+       "Y",
+       "N",
+       "X"
+      ],
+      "note": "'X' = invalid marker"
+     }
+    ],
+    "assumptions": [
+     "Input = one fixed-width record per ACCEPT, exactly as encoded by the Digital Twin (padded, newline-terminated).",
+     "Numeric input fields contain digit characters only; invalid numeric text is covered by concrete tests, not here.",
+     "Categorical fields range over their 88-level/literal values plus one invalid marker; free text fields over printable ASCII.",
+     "Observable output = exact stdout characters and line count; exit status assumed 0 on all modelled paths.",
+     "Non-negative stores, no high-order truncation, no division/exponentiation/loops: checked as side conditions; any feasible violation yields UNSUPPORTED.",
+     "Generated candidates are modelled through the embedded runtime API only if the runtime is byte-identical to the audited runtime; hand-written candidates are interpreted directly from source."
+    ],
+    "unsupported": [],
+    "duration_ms": 33366.2,
+    "counterexample_inputs": null,
+    "counterexample_confirmed_by_execution": null
+   },
+   "faulty_python": {
+    "status": "SAT",
+    "scope": "bounded symbolic check of the declared domain only; not a whole-program correctness proof",
+    "domain": [
+     {
+      "field": "IN-CUST-TYPE",
+      "kind": "categorical",
+      "values": [
+       "S",
+       "P",
+       "X"
+      ],
+      "note": "'X' = invalid marker"
+     },
+     {
+      "field": "IN-QTY",
+      "kind": "numeric",
+      "pic": "9(5)",
+      "range": "0..99999 (digits only)"
+     },
+     {
+      "field": "IN-UNIT-PRICE",
+      "kind": "numeric",
+      "pic": "9(5)V99",
+      "range": "0..99999.99 (digits only)"
+     },
+     {
+      "field": "IN-TAX-FLAG",
+      "kind": "categorical",
+      "values": [
+       "Y",
+       "N",
+       "X"
+      ],
+      "note": "'X' = invalid marker"
+     },
+     {
+      "field": "IN-FREIGHT-FLAG",
+      "kind": "categorical",
+      "values": [
+       "Y",
+       "N",
+       "X"
+      ],
+      "note": "'X' = invalid marker"
+     }
+    ],
+    "assumptions": [
+     "Input = one fixed-width record per ACCEPT, exactly as encoded by the Digital Twin (padded, newline-terminated).",
+     "Numeric input fields contain digit characters only; invalid numeric text is covered by concrete tests, not here.",
+     "Categorical fields range over their 88-level/literal values plus one invalid marker; free text fields over printable ASCII.",
+     "Observable output = exact stdout characters and line count; exit status assumed 0 on all modelled paths.",
+     "Non-negative stores, no high-order truncation, no division/exponentiation/loops: checked as side conditions; any feasible violation yields UNSUPPORTED.",
+     "Generated candidates are modelled through the embedded runtime API only if the runtime is byte-identical to the audited runtime; hand-written candidates are interpreted directly from source."
+    ],
+    "unsupported": [],
+    "duration_ms": 9475.0,
+    "counterexample_inputs": {
+     "IN-CUST-TYPE": "P",
+     "IN-QTY": "100",
+     "IN-UNIT-PRICE": "0.01",
+     "IN-TAX-FLAG": "Y",
+     "IN-FREIGHT-FLAG": "Y"
+    },
+    "counterexample_confirmed_by_execution": true
+   },
+   "seconds": 48.7
+  },
+  "numerical_precision": {
+   "evidence_kind": "NATURALLY DISCOVERED implementation defects (Phase 1.5), now regression-tested against cobc",
+   "ok": true,
+   "hunt_precision_cases_on_faulty": 25,
+   "findings": [
+    "Division: GnuCOBOL truncates the quotient at max(sa - sb, 0) + 38 decimal places (cob_decimal_div); Phase 1 used a 40-significant-digit rule that diverged. Python and Java runtimes now emulate GnuCOBOL; 258 cobc cases in test_semantics_gnucobol.py.",
+    "Uninitialised numeric-edited fields: checked against cobc (MOVE ZERO formatting); the runtimes already matched."
+   ],
+   "source": "backend/tests/test_semantics_gnucobol.py, docs/COBOL_SUBSET.md",
+   "seconds": 0.0
+  },
+  "mutation_and_adaptive": {
+   "evidence_kind": "mutation testing (score excludes invalid/timed-out; survivors may be equivalent mutants)",
+   "ok": true,
+   "before": {
+    "counts": {
+     "killed": 29,
+     "survived": 1,
+     "invalid": 0,
+     "timed-out": 0
+    },
+    "mutation_score": 0.9667,
+    "suite_cases": 200
+   },
+   "adaptive": {
+    "survivors_investigated": 1,
+    "counts": {
+     "detected-by-new-test": 1
+    },
+    "regression_cases_added_total": 1
+   },
+   "after": {
+    "counts": {
+     "killed": 30,
+     "survived": 0,
+     "invalid": 0,
+     "timed-out": 0
+    },
+    "mutation_score": 1.0,
+    "suite_cases": 201
+   },
+   "seconds": 293.7
+  },
+  "inherited_payroll_defect": {
+   "evidence_kind": "independent business policy vs legacy behaviour (synthetic policy)",
+   "ok": true,
+   "policy_id": "HR-PAY-2026-03",
+   "cases": 414,
+   "original_violations": {
+    "POL-OT-1": "41/51",
+    "POL-REG-1": "0/123",
+    "POL-NIGHT-1": "0/125",
+    "POL-VAL-1": "0/163"
+   },
+   "candidates": {
+    "generated:paycalc.py": {
+     "matches_original_cases": 414,
+     "findings": {
+      "POL-OT-1": "inherited-legacy-defect",
+      "POL-REG-1": "compliant",
+      "POL-NIGHT-1": "compliant",
+      "POL-VAL-1": "compliant"
+     }
+    },
+    "file:incomplete_migration_paycalc.py": {
+     "matches_original_cases": 301,
+     "findings": {
+      "POL-OT-1": "unresolved",
+      "POL-REG-1": "compliant",
+      "POL-NIGHT-1": "migration-defect",
+      "POL-VAL-1": "compliant"
+     }
+    }
+   },
+   "seconds": 25.8
+  },
+  "inventory_replay": {
+   "evidence_kind": "SEEDED reorder defect (faulty fixture); synthetic 2025 history through the external state adapter",
+   "ok": true,
+   "generated_python": {
+    "transactions": 134,
+    "discrepancies": 0,
+    "first_discrepancy": null,
+    "verdict": "NO-DISCREPANCY-ON-REPLAYED-HISTORY"
+   },
+   "faulty_python": {
+    "transactions": 134,
+    "discrepancies": 12,
+    "first_discrepancy": "I00002",
+    "verdict": "DISCREPANCIES-FOUND"
+   },
+   "seconds": 151.5
+  },
+  "database_reconciliation": {
+   "evidence_kind": "exact record-level reconciliation (Decimal), synthetic data",
+   "ok": true,
+   "source_rows": 251,
+   "migrated": 247,
+   "rejected": 4,
+   "self_reconciliation": "RECONCILED",
+   "external_copy": "DISCREPANCIES-FOUND",
+   "external_mismatches": [
+    {
+     "key": [
+      "123"
+     ],
+     "column": "balance",
+     "expected": "494.52",
+     "actual": "494.53"
+    }
+   ],
+   "money": {
+    "balance": {
+     "expected_total": "3101691.63",
+     "actual_total": "3101691.64",
+     "difference": "0.01",
+     "exact": true
+    }
+   },
+   "seconds": 0.1
+  },
+  "historical_billing": {
+   "evidence_kind": "SEEDED defect replayed over synthetic 2025 billing history; observed totals only (no projection)",
+   "ok": true,
+   "transactions": 250,
+   "discrepancies": 29,
+   "net_money_difference": "14454.89",
+   "money_key": "TOTAL",
+   "first_discrepancy": "B00001",
+   "verdict": "DISCREPANCIES-FOUND",
+   "seconds": 12.6
+  },
+  "proof_passport": {
+   "evidence_kind": "hash integrity re-checked by an independent script; --rerun repeats recorded cases in Docker",
+   "ok": true,
+   "passport_id": 2,
+   "content_sha256": "074e510c661b92a26c20bb55de47a0f50093bd7a6c9e7327a3acf97b268f19bd",
+   "unresolved_risks": 4,
+   "release_gates_ready": false,
+   "verify_passport": {
+    "hashes": "RESULT: PASS (integrity/reproducibility only; not a correctness certificate)",
+    "rerun": "RESULT: PASS (integrity/reproducibility only; not a correctness certificate)"
+   },
+   "seconds": 43.2
+  }
+ },
+ "finished": "2026-12-02 17:10:00"
+}

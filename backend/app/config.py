@@ -32,3 +32,9 @@ BEDROCK_MODEL_ID = os.environ.get("RP_BEDROCK_MODEL_ID", "")  # empty => determi
 BEDROCK_REGION = os.environ.get("AWS_REGION", os.environ.get("AWS_DEFAULT_REGION", "us-east-1"))
 AI_PROMPT_VERSION = "rules-explain-v1"
 AI_MAX_RETRIES = 3
+# Restricted public-demo mode (see app/public.py and docs/DEPLOY.md). Off by default: local mode keeps full functionality.
+PUBLIC_DEMO = os.environ.get("RP_PUBLIC_DEMO", "") == "1"
+PUBLIC_RATE_PER_MIN = int(os.environ.get("RP_PUBLIC_RATE_PER_MIN", 30))  # write requests per visitor and per client address
+PUBLIC_MAX_PROJECTS_PER_VISITOR = int(os.environ.get("RP_PUBLIC_MAX_PROJECTS_PER_VISITOR", 3))
+PUBLIC_MAX_PROJECTS_TOTAL = int(os.environ.get("RP_PUBLIC_MAX_PROJECTS_TOTAL", 300))
+PUBLIC_SECURE_COOKIE = os.environ.get("RP_PUBLIC_SECURE_COOKIE", "1") == "1"  # set 0 only for plain-http local testing

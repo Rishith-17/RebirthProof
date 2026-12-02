@@ -31,7 +31,7 @@ class AIUnavailable(RuntimeError):
 
 
 def enabled() -> bool:
-    return bool(config.BEDROCK_MODEL_ID)
+    return bool(config.BEDROCK_MODEL_ID) and not config.PUBLIC_DEMO  # never call a paid model from the public demo
 
 
 def cache_key(source_sha: str, model: str, prompt_version: str, payload: str) -> str:

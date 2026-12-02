@@ -15,7 +15,7 @@ import Entry from "./Entry";
 import MigrationHistory from "./History";
 import { ago, Badge, Button, ConfirmHost, cx, Empty, Evidence, Icon, Kbd, Notice, notify, PageHeader, Panel, Skeleton, useNotes } from "./ui";
 
-type Health = { execution: { isolated: boolean; mode: string; java_worker?: boolean }; mode: string };
+type Health = { execution: { isolated: boolean; mode: string; java_worker?: boolean }; mode: string; public_demo?: boolean };
 export type Ctx = {
   project: Project | null; projects: Project[]; health: Health | null;
   refresh: () => Promise<void>; open: (id: string) => Promise<Project | null>; loadDemo: (kind: DemoKind) => Promise<Project | null>;
@@ -115,6 +115,7 @@ export default function App() {
           onDemo={() => { if (!demo) openDemo(); else { setDemo(false); store.set("demo", "off"); } }} />
         <div className="flex min-h-0 flex-1">
           <main className="rp-scroll min-w-0 flex-1 overflow-y-auto px-6 py-5">
+            {health?.public_demo && <div className="mb-3"><Notice tone="info"><b>Public demo.</b> Bundled wholesale, payroll and inventory samples only, scoped to your browser. Uploads, repair generation, approvals, releases and AI requests are disabled here; run RebirthProof locally for full functionality.</Notice></div>}
             {error && <div className="mb-3"><Notice tone="bad"><b>Error.</b> {error} <button className="ml-2 underline" onClick={() => setError(null)}>dismiss</button></Notice></div>}
             {busy && <div className="fixed bottom-4 left-1/2 z-40 -translate-x-1/2 rounded border border-[var(--rp-border-strong)] bg-[var(--rp-surface)] px-3 py-1.5 text-xs text-[var(--rp-muted)] shadow-lg">
               <span className="mr-2 inline-block h-2 w-2 animate-pulse rounded-full bg-[var(--rp-accent)]" />Working in isolated workers… the UI stays usable.</div>}

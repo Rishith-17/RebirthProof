@@ -10,14 +10,17 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import (adaptive, agent, ai, apigen, ask, config, datamig, enterprise, formal, ghost, guardian, history, hunt,
-               impact, jobs, knowledge, mutation, passport, planner, policy, policymgr, repair, sandbox, security, service,
+               impact, jobs, knowledge, mutation, passport, planner, policy, policymgr, public, repair, sandbox, security, service,
                targets, timemachine)
 from .cobol.lexer import UnsupportedSyntax
 from .targets.recommend import recommend
 from .uploads import UploadError
 
-app = FastAPI(title="RebirthProof", version="0.1.0")
+app = FastAPI(title="RebirthProof", version="1.0.0")
 PID = re.compile(r"^[0-9a-f]{32}$")
+
+
+app.middleware("http")(public.enforce)  # no-op unless RP_PUBLIC_DEMO=1
 
 
 @app.middleware("http")
@@ -67,12 +70,16 @@ def _pid(pid: str) -> str:
 @app.get("/api/health")
 def health():
     return {"status": "ok", "execution": sandbox.isolation_status(), "bedrock_enabled": ai.enabled(),
-            "mode": "bedrock-assisted" if ai.enabled() else "deterministic-demo"}
+            "mode": "bedrock-assisted" if ai.enabled() else "deterministic-demo", "public_demo": public.enabled()}
 
 
 @app.get("/api/projects")
-def projects():
-    return service.list_projects()
+def projects(request: Request):
+    rows = service.list_projects()
+    if public.enabled():  # visitors see only their own demo projects
+        mine = public.visitor_projects(request.state.visitor)
+        rows = [r for r in rows if r["id"] in mine]
+    return rows
 
 
 @app.post("/api/projects")

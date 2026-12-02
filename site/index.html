@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>RebirthProof · Project Lazarus</title>
+<meta name="description" content="Verified COBOL modernization: deterministic Python/Java reconstruction checked against real GnuCOBOL executions." />
+<style>
+  :root { --void:#06080c; --carbon:#10141c; --titanium:#202735; --ivory:#f4efe7; --muted:#a3a9b4; --ember:#ff863a; --gold:#d6b17b; --green:#48d6a4; --red:#e66064;
+    --display:"Space Grotesk","Geist","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; --body:"Inter","Segoe UI",system-ui,sans-serif; --mono:"JetBrains Mono","Cascadia Code",Consolas,monospace; }
+  * { box-sizing: border-box; } body { margin:0; background: radial-gradient(900px 520px at 80% -10%, rgb(255 134 58 / .10), transparent 65%), var(--void); color: var(--ivory); font: 16px/1.6 var(--body); }
+  a { color: var(--ember); } .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  header { display:flex; align-items:center; gap:12px; padding: 28px 0; } .mark { width:36px; height:36px; border-radius:9px; background: linear-gradient(150deg,#ff9a5a,#c45a1f); }
+  .brand b { font: 600 15px var(--display); display:block; } .brand span { font: 600 11px var(--body); letter-spacing:.22em; text-transform:uppercase; color: var(--gold); }
+  .label { display:inline-block; margin-left:auto; font-size:12px; color: var(--gold); border:1px dashed var(--gold); border-radius:999px; padding:3px 10px; }
+  h1 { font: 600 clamp(40px,6vw,68px)/1.02 var(--display); letter-spacing:-.035em; margin: 40px 0 0; } h1 span { color: var(--gold); }
+  .lede { max-width: 640px; color:#d7d1c7; font-size:17px; } .ctas { display:flex; gap:12px; flex-wrap:wrap; margin: 26px 0 8px; }
+  .btn { display:inline-flex; align-items:center; height:44px; padding:0 18px; border-radius:8px; font-weight:600; text-decoration:none; border:1px solid var(--titanium); color: var(--ivory); background: var(--carbon); }
+  .btn.primary { background: var(--ember); color:#120a04; border-color: transparent; }
+  section { margin: 56px 0; } h2 { font: 600 24px var(--display); letter-spacing:-.02em; margin: 0 0 14px; }
+  .grid { display:grid; gap:14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .card { background: var(--carbon); border:1px solid var(--titanium); border-radius:12px; padding:16px; } .card h3 { margin:0 0 6px; font: 600 15px var(--display); } .card p { margin:0; color: var(--muted); font-size:14px; }
+  table { width:100%; border-collapse: collapse; font-size:14px; } td, th { text-align:left; padding:8px 10px; border-top:1px solid var(--titanium); vertical-align: top; } th { color: var(--muted); font-weight:500; }
+  .num { font-family: var(--mono); } .bad { color: var(--red); } .ok { color: var(--green); }
+  .shots { display:grid; gap:14px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); } figure { margin:0; } figure img { width:100%; border-radius:10px; border:1px solid var(--titanium); display:block; }
+  figcaption { font-size:13px; color: var(--muted); margin-top:6px; } footer { color: var(--muted); font-size:13px; padding: 30px 0 50px; border-top:1px solid var(--titanium); }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; } .tabs button { background: var(--carbon); color: var(--ivory); border:1px solid var(--titanium); border-radius:6px; padding:6px 12px; cursor:pointer; font: 500 13px var(--body); }
+  .tabs button[aria-selected="true"] { border-color: var(--ember); } .tabs button:focus-visible { outline:2px solid var(--ember); outline-offset:2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><div class="mark" aria-hidden="true"></div><div class="brand"><b>RebirthProof</b><span>Project Lazarus</span></div>
+    <span class="label">Recorded evidence from local runs · not live execution</span></header>
+
+  <h1>Dead code.<br /><span>Living business.</span></h1>
+  <p class="lede">RebirthProof reconstructs COBOL programs in Python or Java, then runs the original under GnuCOBOL and the reconstruction side by side on identical inputs.
+    Every finding is a recorded execution you can inspect, repair and reproduce. It never reports a correctness percentage, and it never treats a hash as proof of correctness.</p>
+  <div class="ctas"><a class="btn primary" href="../README.md#install-and-run">Run it locally</a><a class="btn" href="../docs/BENCHMARK.md">Benchmark report</a><a class="btn" href="../KIRO_USAGE.md">How Kiro was used</a></div>
+
+  <section aria-labelledby="h-how"><h2 id="h-how">How it works</h2><div class="grid">
+    <div class="card"><h3>Examine</h3><p>A deterministic parser recovers business rules with source evidence. Unsupported COBOL is rejected with a line and column.</p></div>
+    <div class="card"><h3>Reconstruct</h3><p>Deterministic Python (Decimal) or Java (BigDecimal) translation with a line-level source map. No AI is involved in generated code.</p></div>
+    <div class="card"><h3>Prove what was tested</h3><p>Differential execution in isolated Docker workers, minimal counterexamples, bounded Z3 checks, mutation and adaptive tests.</p></div>
+    <div class="card"><h3>Release with evidence</h3><p>A hash-sealed Proof Passport that an independent script can re-check, plus release gates that cannot be bypassed.</p></div>
+  </div></section>
+
+  <section aria-labelledby="h-shots"><h2 id="h-shots">Screens (actual screenshots)</h2>
+    <div class="tabs" role="tablist" aria-label="Screens">
+      <button role="tab" aria-selected="true" data-i="0">Resurrection Studio</button><button role="tab" aria-selected="false" data-i="1">Verification Lab</button>
+      <button role="tab" aria-selected="false" data-i="2">Software DNA</button><button role="tab" aria-selected="false" data-i="3">Proof Passport</button>
+      <button role="tab" aria-selected="false" data-i="4">Containment gate</button><button role="tab" aria-selected="false" data-i="5">Entry</button></div>
+    <figure><img id="shot" src="../docs/screenshots/07b-resurrection-studio-1920.png" alt="Resurrection Studio" /><figcaption id="cap">Legacy COBOL, reconstruction chamber and generated Python; real isolated executions.</figcaption></figure>
+  </section>
+
+  <section aria-labelledby="h-bench"><h2 id="h-bench">Measured on the bundled samples</h2>
+    <p class="lede" style="font-size:15px">From <code>docs/benchmark.json</code> (local run, synthetic samples). Seeded defects are deliberately faulty fixtures, not discoveries. Results cover tested inputs or a declared symbolic domain, never the whole program.</p>
+    <table id="bench"><tbody><tr><td colspan="2">See <a href="../docs/BENCHMARK.md">docs/BENCHMARK.md</a>.</td></tr></tbody></table>
+  </section>
+
+  <footer>RebirthProof is open source (MIT). Demo data is synthetic. A public live demo is not deployed; this page shows recorded evidence only.</footer>
+</div>
+<script>
+  const S = [["07b-resurrection-studio-1920.png", "Legacy COBOL, reconstruction chamber and generated Python; real isolated executions."],
+    ["07b-verification-lab-1920.png", "Case file: recorded hunt of the seeded faulty migration, original vs migrated outputs and the counterexample input."],
+    ["07b-dependency-map.png", "Software DNA: parser-derived graph with rule evidence states and change impact."],
+    ["04-proof-passport.png", "Proof Passport dossier: hashes, disclaimer, unresolved risks and downloads."],
+    ["07b-deployment-guardian.png", "Containment gate: one segment per real release-gate result; it opens only when every mandatory gate passes."],
+    ["00-entry-1920.png", "Project Lazarus entry screen."]];
+  document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-selected", x === b));
+    const [f, c] = S[+b.dataset.i]; document.getElementById("shot").src = "../docs/screenshots/" + f; document.getElementById("shot").alt = b.textContent; document.getElementById("cap").textContent = c;
+  }));
+  fetch("../docs/benchmark.json").then((r) => r.json()).then((j) => {
+    const s = j.sections, row = (k, v) => `<tr><th>${k}</th><td>${v}</td></tr>`, x = [];
+    const d = s.differential_generated_targets; if (d?.ok) x.push(row("Generated code vs GnuCOBOL", `Python <span class="num ok">${d.python.mismatches}/${d.python.cases}</span>, Java <span class="num ok">${d.java.mismatches}/${d.java.cases}</span> mismatches (tested inputs)`));
+    const b = s.billing_counterexample_and_repair; if (b?.ok) x.push(row("Seeded billing defect", `qty 100 × 100.00: COBOL <span class="num">${b.qty100_price100.cobol_TOTAL}</span> vs faulty <span class="num bad">${b.qty100_price100.candidate_TOTAL}</span>; repair ${b.repair.status}`));
+    const h = s.historical_billing; if (h?.ok) x.push(row("Replayed 2025 billing history", `<span class="num bad">${h.discrepancies}</span> of ${h.transactions} transactions differ; observed net ${h.money_key} difference <span class="num">${h.net_money_difference}</span>`));
+    const p = s.proof_passport; if (p?.ok) x.push(row("Passport verification", `${p.verify_passport.hashes}`));
+    if (x.length) document.querySelector("#bench tbody").innerHTML = x.join("");
+  }).catch(() => {});
+</script>
+</body>
+</html>
