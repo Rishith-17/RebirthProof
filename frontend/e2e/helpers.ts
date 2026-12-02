@@ -26,6 +26,7 @@ export async function openApp(page: Page, p: Proj | null, hash = "#/command", th
     if (id) localStorage.setItem("rp.project", id);
     localStorage.setItem("rp.theme", t);
     localStorage.setItem("rp.demo", "off");
+    localStorage.setItem("rp.entered", "1"); // returning user: the Project Lazarus entry screen is covered by 00-entry
     if (i !== "show") sessionStorage.setItem("rp.intro", "seen"); // the intro is covered by the primary demo spec only
   }, [p?.id ?? "", theme, intro ? "show" : "skip"]);
   await page.goto("/" + hash);

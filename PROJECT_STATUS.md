@@ -1,6 +1,63 @@
 # RebirthProof: project status
 
-**Phase 5.1 (Resurrection theme) is complete, on top of Phase 5. Both changed only the frontend.** See the results line below for the Playwright run. The backend full suite was not re-run, because no backend file changed. The last backend run was the Phase 4 one: 125/125 on 2026-12-02. That re-run is deferred to Phase 6.
+**Phase 5.2 (Project Lazarus) is complete, on top of Phases 5 and 5.1. All three changed only the frontend.** The Phase 5.2 results section below records the Playwright runs.
+
+## Phase 5.2: Project Lazarus
+Spec: [.kiro/specs/phase5-2-project-lazarus](.kiro/specs/phase5-2-project-lazarus/spec.md). Design rules: [.kiro/steering/design-system.md](.kiro/steering/design-system.md).
+- **Shell:** an icon rail with six workspaces plus Projects, and a contextual navigation panel with an "Advanced (n)" disclosure.
+  - The project switcher is in the top bar.
+  - The top bar adapts to width, and the navigation auto-collapses below 1100 px.
+  - Every route and deep link is unchanged.
+- **Lazarus tokens:** void, carbon, titanium, ivory, ember (dark text on it), gold, spectral green, anomaly red, and display typography from local fonts only.
+- **Entry screen (`Entry.tsx`):** "Dead code. Living business.", a CSS 3D reconstruction cube, Begin Resurrection (loads wholesale), Explore Workspace, and the payroll and inventory cases.
+  - Shown only on the first visit, and never for a deep link.
+- **Resurrection Studio:** a triptych of legacy window, reconstruction chamber and modern source or application preview.
+  - The cube is `fragmented`, `working`, `assembled`, `verified` or `fault`, always from real requests and responses.
+  - The result panel shows an exact (BigInt) difference per output and links into the Lab.
+- **Verification Lab (investigation room):**
+  - A case file: recorded or live finding, original vs migrated with differences, counterexample input, linked rules (from a live hunt), and an evidence trail.
+  - An investigation index; the formal domain and assumptions are open by default.
+- **Software DNA Explorer (Dependency Map, lazy):**
+  - Search with focus, kind filters, and rule nodes coloured by Ghost Rule coverage for a chosen candidate.
+  - Upstream and downstream highlighting, a decorative rule strand, and an inspector with the source-to-target mapping.
+- **Migration History time machine (`History.tsx`):**
+  - Lineage lanes; ancestry only from recorded `parent_id`.
+  - Release rings by content hash, rollback arcs from `rollback_of`.
+  - Version cards, an inspector, and A/B comparison.
+  - A Releases view with the existing rollback confirmation, and an Evidence view with the audit chain.
+- **Proof Passport:** a dossier cover with identity, hashes, downloads and the disclaimer stamp, plus numbered expandable chapters.
+- **Deployment Guardian:** a containment lock with one segment per real gate; it opens only when the backend reports `ready`.
+- **Time Machine replay:** observed metrics plus month drill-down. Calculations are unchanged.
+- **Motion:** only while a request is in flight, or once on a real state change. Spectral fading and animated edges were removed from idle screens, and reduced motion disables everything.
+- **Loading:** the main bundle is 444 kB, and the lazy DNA chunk is 196 kB.
+- **Visual review:** I inspected real screenshots at 1440×900, 1920×1080 and 900 px wide, and fixed what they showed:
+  - headline size on the entry screen;
+  - truncated breadcrumbs and top-bar overflow;
+  - wrapping in the mismatch banner and difference table;
+  - the zoom used when focusing a DNA node;
+  - crimson used for downstream impact (now ember, because crimson is reserved for real failures);
+  - the label offset on history lanes;
+  - a cramped investigation index and navigation at narrow widths.
+- **Playwright (2026-12-02):**
+  - Full suite: **13/13 passed in 7.0 min.** This is the 12 existing tests plus the new `00-entry`. The `05` and `07b` specs were extended.
+  - After the final responsive tweaks (top bar and narrow chamber), `07b › themes persist; … narrow layouts` was re-run and passed (1/1).
+- **Screenshots** in `docs/screenshots/`:
+
+  | Screen | File(s) |
+  |---|---|
+  | Entry | `00-entry-1440.png`, `00-entry-1920.png` |
+  | Studio | `07b-resurrection-studio.png`, `07b-resurrection-studio-1920.png`, `07b-studio-narrow.png` (900 px), `07b-studio-light.png` |
+  | Verification Lab | `07b-verification-lab.png`, `07b-verification-lab-1920.png` |
+  | Software DNA | `07b-dependency-map.png` |
+  | Migration History | `07b-migration-history.png` |
+  | Proof Passport | `04-proof-passport.png` |
+  | Deployment Guardian | `07b-deployment-guardian.png`, `08-stale-evidence-blocked.png` |
+  | Command Center | `07b-command-center-*.png` |
+- **Limitations (5.2):**
+  - The Lab case file shows linked rules only after a hunt runs in that view, because run summaries do not store them.
+  - The Time Machine shows a single node per lineage until an artifact gets a new version (correct: no ancestry is invented).
+  - Older panels inside investigations keep their own internal layouts.
+  - Light and dark themes get the new shell and layouts but a quieter atmosphere. The backend full suite was not re-run, because no backend file changed. The last backend run was the Phase 4 one: 125/125 on 2026-12-02. That re-run is deferred to Phase 6.
 
 ## Phase 5.1: Resurrection theme ("RebirthProof — The Resurrection Lab")
 Spec: [.kiro/specs/phase5-1-resurrection-theme](.kiro/specs/phase5-1-resurrection-theme/requirements.md).

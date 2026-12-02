@@ -7,7 +7,7 @@ type Variant = "primary" | "secondary" | "ghost" | "danger";
 export function Button({ variant = "secondary", size = "md", className, ...p }:
   React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md" }) {
   const v = {
-    primary: "bg-[var(--rp-accent)] text-white hover:bg-[var(--rp-accent-hover)] border-transparent",
+    primary: "bg-[var(--rp-accent)] text-[var(--rp-on-accent)] hover:bg-[var(--rp-accent-hover)] border-transparent",
     secondary: "bg-[var(--rp-surface-2)] text-[var(--rp-fg)] border-[var(--rp-border-strong)] hover:bg-[var(--rp-subtle)]",
     ghost: "bg-transparent text-[var(--rp-fg-2)] border-transparent hover:bg-[var(--rp-subtle)]",
     danger: "bg-[#b42330] text-white border-transparent hover:bg-[#c92a38]",
@@ -187,4 +187,78 @@ export function ago(ts: number | string): string {
   if (s < 3600) return `${Math.round(s / 60)}m ago`;
   if (s < 86400) return `${Math.round(s / 3600)}h ago`;
   return new Date(t).toLocaleString();
+}
+
+/* ---- Phase 5.2 · Project Lazarus primitives ------------------------------------------------------ */
+const ICONS: Record<string, string> = {
+  overview: "M3 12h4l2-6 4 12 2-6h6",
+  understand: "M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM16.5 16.5L21 21",
+  modernize: "M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5",
+  verify: "M12 3l7 3v6c0 4.5-3 7.5-7 9c-4-1.5-7-4.5-7-9V6l7-3zM8.5 12l2.5 2.5L15.5 10",
+  business: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  release: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v2",
+  projects: "M3 7h7l2 2h9v10H3zM3 7V5h6l2 2",
+  search: "M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM16.5 16.5L21 21",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0",
+  guide: "M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h5",
+  settings: "M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L6 7.5 4 7 3 10l2 1v2l-2 1 1 3 2-.5L7.5 18 7 20l3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z",
+  chevron: "M9 6l6 6-6 6",
+  close: "M6 6l12 12M18 6L6 18",
+  link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7L12 6.3M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  branch: "M6 3v12M6 15a3 3 0 1 0 0 6a3 3 0 0 0 0-6zM18 3a3 3 0 1 0 0 6a3 3 0 0 0 0-6zM18 9c0 6-12 3-12 6",
+  doc: "M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7",
+  lock: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z",
+  play: "M7 5l12 7-12 7z",
+  flask: "M9 3h6M10 3v6l-5 10h14l-5-10V3",
+  dna: "M7 3c0 6 10 6 10 12s-10 6-10 6M17 3c0 6-10 6-10 12s10 6 10 6M8 7h8M8 17h8",
+};
+export function Icon({ name, size = 18, className, title }: { name: string; size?: number; className?: string; title?: string }) {
+  return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round"
+    className={className} aria-hidden={title ? undefined : true} role={title ? "img" : undefined}>{title && <title>{title}</title>}<path d={ICONS[name] ?? ICONS.overview} /></svg>;
+}
+
+/** Dimensional reconstruction cube (CSS 3D). The `state` must come from real application state:
+ *  fragmented = nothing generated, working = a request is in flight, assembled = generation succeeded,
+ *  verified / fault = the last live comparison matched / mismatched. */
+export type CubeState = "fragmented" | "working" | "assembled" | "verified" | "fault";
+export function Cube({ state, size = 120, label }: { state: CubeState; size?: number; label?: string }) {
+  return <div className="rp-cube-stage" style={{ width: size * 1.7, height: size * 1.7, ["--cube" as string]: `${size}px` }} data-cube={state}
+    role="img" aria-label={label ?? `reconstruction cube: ${state}`}>
+    <div className="rp-cube">{["front", "back", "right", "left", "top", "bottom"].map((f) => <div key={f} className={`rp-face rp-face-${f}`}>
+      {Array.from({ length: 9 }, (_, i) => <span key={i} className="rp-tile" style={{ ["--i" as string]: i }} />)}</div>)}</div>
+    <div className="rp-cube-shadow" /></div>;
+}
+
+/** Right-hand contextual inspector. */
+export function Inspector({ title, subtitle, onClose, children, className }: { title: ReactNode; subtitle?: ReactNode; onClose?: () => void; children: ReactNode; className?: string }) {
+  return <aside className={cx("rp-inspector flex min-h-0 flex-col rounded-lg border border-[var(--rp-border)] bg-[var(--rp-surface)]", className)} aria-label="Inspector">
+    <header className="flex items-start justify-between gap-2 border-b border-[var(--rp-border)] px-4 py-3">
+      <div className="min-w-0"><div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--rp-muted)]">Inspector</div>
+        <div className="truncate text-[14px] font-semibold text-[var(--rp-fg)]">{title}</div>
+        {subtitle && <div className="mt-0.5 text-xs text-[var(--rp-muted)]">{subtitle}</div>}</div>
+      {onClose && <button aria-label="Close inspector" className="rounded p-1 text-[var(--rp-muted)] hover:bg-[var(--rp-subtle)] hover:text-[var(--rp-fg)]" onClick={onClose}><Icon name="close" size={14} /></button>}
+    </header>
+    <div className="rp-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[13px]">{children}</div></aside>;
+}
+
+/** Exact difference of two decimal strings with up to 6 fraction digits (BigInt, no floats). Null when not numeric. */
+export function decDelta(a: string | null | undefined, b: string | null | undefined): string | null {
+  const re = /^\s*([+-]?)(\d+)(?:\.(\d{1,6}))?\s*$/;
+  const ma = (a ?? "").match(re), mb = (b ?? "").match(re);
+  if (!ma || !mb) return null;
+  const scale = Math.max((ma[3] ?? "").length, (mb[3] ?? "").length);
+  const toInt = (m: RegExpMatchArray) => BigInt((m[1] === "-" ? "-" : "") + m[2] + (m[3] ?? "").padEnd(scale, "0"));
+  const d = toInt(mb) - toInt(ma);
+  const neg = d < 0n, s = (neg ? -d : d).toString().padStart(scale + 1, "0");
+  return (neg ? "-" : "+") + (scale ? `${s.slice(0, -scale)}.${s.slice(-scale)}` : s);
+}
+
+/** Two-column original vs candidate comparison of differing output keys. */
+export function DiffTable({ diffs, testid }: { diffs: { key: string; original: string | null; candidate: string | null }[]; testid?: string }) {
+  return <table className="rp-difftable w-full text-[13px]" data-testid={testid}><thead><tr><th className="text-left">Output</th><th className="text-right">Original (GnuCOBOL)</th>
+    <th className="text-right">Migrated</th><th className="text-right">Difference</th></tr></thead>
+    <tbody>{diffs.map((d) => { const delta = decDelta(d.original, d.candidate); return <tr key={d.key} data-anomaly>
+      <td className="whitespace-nowrap font-mono">{d.key}</td><td className="text-right font-mono">{d.original ?? "—"}</td>
+      <td className="text-right font-mono text-[var(--rp-red-text)]">{d.candidate ?? "—"}</td>
+      <td className="text-right font-mono">{delta ?? "differs"}</td></tr>; })}</tbody></table>;
 }

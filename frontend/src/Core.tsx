@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, Diff, Domain, ExecResult, Field, Mapping, Project, Rule, Target } from "./api";
 
 /* Existing capability pages (Phases 1-1.5), re-exported for the Phase 5 shell. Styling comes from design tokens. */
-const btn = "inline-flex h-8 items-center whitespace-nowrap rounded border border-transparent bg-[var(--rp-accent)] px-3 text-[13px] font-medium text-white hover:bg-[var(--rp-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45";
+const btn = "inline-flex h-8 items-center whitespace-nowrap rounded border border-transparent bg-[var(--rp-accent)] px-3 text-[13px] font-medium text-[var(--rp-on-accent)] hover:bg-[var(--rp-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45";
 const card = "rounded-md border border-[var(--rp-border)] bg-[var(--rp-surface)] p-4 text-[13px]";
 export type P = { p: Project; run: (fn: () => Promise<void>) => Promise<void> };
 export const cobolFiles = (p: Project) => p.files.filter((f) => f.language === "cobol");

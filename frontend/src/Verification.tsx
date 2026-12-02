@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useState } from "react";
 import { api, Diff, Project } from "./api";
-import { confirmAction, DiffView, infoDialog, promptAction } from "./ui";
+import { ago, Badge, confirmAction, DiffTable as EvidenceDiff, DiffView, Evidence, Icon, infoDialog, promptAction } from "./ui";
+import { hashFor } from "./routes";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Run = (fn: () => Promise<void>) => Promise<void>;
-const btn = "inline-flex h-8 items-center whitespace-nowrap rounded border border-transparent bg-[var(--rp-accent)] px-3 text-[13px] font-medium text-white hover:bg-[var(--rp-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45";
+const btn = "inline-flex h-8 items-center whitespace-nowrap rounded border border-transparent bg-[var(--rp-accent)] px-3 text-[13px] font-medium text-[var(--rp-on-accent)] hover:bg-[var(--rp-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45";
 const card = "rounded-md border border-[var(--rp-border)] bg-[var(--rp-surface)] p-4 text-[13px] space-y-2";
 const pre = "code max-h-80 overflow-auto rounded border border-[var(--rp-border)] bg-[var(--rp-code-deep)] p-2 text-xs text-[#c3cbd5]";
 const STATE_COLORS: Record<string, string> = {
@@ -16,6 +17,17 @@ const CLS_COLORS: Record<string, string> = {
   compliant: "text-emerald-700", "inherited-legacy-defect": "text-amber-700 font-semibold",
   "migration-defect": "text-red-700 font-semibold", "approved-intentional-change": "text-sky-700", unresolved: "text-red-600",
 };
+
+const INV = [
+  ["vl-hunt", "Counterexample hunt", "Boundary, random and invalid inputs; minimal failing case"],
+  ["vl-formal", "Symbolic proof", "Bounded Z3 equivalence over a declared domain"],
+  ["vl-repair", "Repair review", "Proposed patch, regression evidence, approval"],
+  ["vl-coverage", "Ghost rules", "Which business rules have behavioural evidence"],
+  ["vl-policy", "Legacy policy defects", "Inherited defects versus migration defects"],
+  ["vl-mutation", "Mutation experiment", "Would the tests notice a changed program?"],
+  ["vl-passport", "Evidence export", "Bundle the recorded evidence"],
+] as const;
+const anchorNow = () => location.hash.split("?")[0].split("/")[2] ?? "";
 
 function DiffTable({ diffs }: { diffs: Diff[] }) {
   return <table className="text-xs"><thead><tr className="text-left text-slate-500"><th className="pr-4">Output</th><th className="pr-4">Original</th><th>Candidate</th></tr></thead>
@@ -38,9 +50,13 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
   const [pp, setPp] = useState<any>(null);
   const [approver, setApprover] = useState("");
   const [repairs, setRepairs] = useState<any[]>([]);
+  const [active, setActive] = useState<string>(INV.some(([i]) => i === anchorNow()) ? anchorNow() : "vl-hunt");
+  useEffect(() => { const f = () => { const a = anchorNow(); if (INV.some(([i]) => i === a)) setActive(a); }; window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
+  const [runs, setRuns] = useState<any[]>([]);
   const hasPolicy = p.files.some((f) => f.path.endsWith(".json"));
   const loadRepairs = () => api.get<any[]>(`/api/projects/${p.id}/repairs`).then(setRepairs);
   useEffect(() => { loadRepairs(); }, [p.id]);
+  useEffect(() => { api.get<any[]>(`/api/projects/${p.id}/runs`).then(setRuns).catch(() => setRuns([])); }, [p.id, hunt, formal, mut, rep, cand]);
   const body = { file_id: fid, candidate: cand };
   const post = (u: string, b: unknown = body) => api.post<any>(`/api/projects/${p.id}/${u}`, b);
   const candOptions = [
@@ -49,8 +65,37 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
     ...repairs.map((r) => [`repair:${r.id}`, `repair ${r.id} (${r.target}, ${r.status})`]),
   ];
 
-  return <div className="space-y-3">
-    <div className={card + " flex flex-wrap items-center gap-3"}>
+  const label = cand.startsWith("generated:") ? null : cand.startsWith("file:") ? `file:${others.find((f) => `file:${f.id}` === cand)?.path}` : cand;
+  const mine = (r: any) => r.cobol_file_id === fid && (label ? r.candidate === label : r.candidate.startsWith("generated:") && r.target === cand.split(":")[1]);
+  const candRuns = runs.filter(mine);
+  const rec = candRuns.find((r) => r.kind === "hunt" || r.kind === "differential");
+  const live = hunt && hunt.summary && (label ? hunt.summary.candidate === label : String(hunt.summary.candidate).startsWith("generated:") && hunt.summary.target === cand.split(":")[1]) ? hunt : null;
+  const finding: any = live ? { mismatch: hunt.summary.verdict === "MISMATCH-DETECTED", verdict: live.summary.verdict, source: `hunt #${live.run_id} (this view)`, cases: live.summary.cases, when: "just now",
+      diffs: live.minimal?.diffs, inputs: live.minimal?.inputs, rules: live.minimal?.rules, stale: false }
+    : rec ? { mismatch: rec.summary.verdict === "MISMATCH-DETECTED", verdict: rec.summary.verdict, source: `recorded ${rec.kind} #${rec.id}`, cases: rec.summary.cases, when: ago(rec.created_at),
+      diffs: (rec.summary.minimal_counterexample ?? rec.summary.headline)?.diffs, inputs: (rec.summary.minimal_counterexample ?? rec.summary.headline)?.inputs, rules: null, stale: rec.stale } : null;
+  const candRepairs = repairs.filter((r) => r.file_id === fid && r.base_candidate === cand);
+  const trail = [...candRuns.slice(0, 8).map((r: any) => ({ key: `r${r.id}`, at: r.created_at, label: `${r.kind} #${r.id}`, stale: r.stale,
+      tone: r.summary.verdict === "MISMATCH-DETECTED" || r.summary.mismatches ? "bad" : "ok",
+      detail: `${r.summary.verdict ?? (r.summary.mismatches ? `${r.summary.mismatches} mismatches` : "match")} · ${ago(r.created_at)}` })),
+    ...candRepairs.map((r: any) => ({ key: `p${r.id}`, at: r.created_at, label: `repair #${r.id}`, stale: false, tone: r.status === "accepted" ? "ok" : "warn", detail: `${r.status} · ${ago(r.created_at)}` }))]
+    .sort((a, b) => b.at - a.at);
+  const status = (id: string): string => {
+    switch (id) {
+      case "vl-hunt": return live ? (finding.mismatch ? "mismatch" : "no mismatch") : candRuns.some((r) => r.kind === "hunt") ? "recorded" : "not run";
+      case "vl-formal": return formal ? formal.status : "";
+      case "vl-repair": return candRepairs.length ? `${candRepairs.length} recorded` : "";
+      case "vl-coverage": return cov ? `${(cov.counts.disproven ?? 0) + (cov.counts.missing ?? 0)} at risk` : "";
+      case "vl-policy": return hasPolicy ? (pol ? "evaluated" : "available") : "no policy";
+      case "vl-mutation": return mut ? `${mut.summary.counts.survived} survived` : "";
+      default: return pp ? "exported" : "";
+    }
+  };
+  return <div className="rp-room space-y-4" data-testid="investigation-room">
+    <section className={`rp-casefile rounded-lg border border-[var(--rp-border)] bg-[var(--rp-surface)]`} data-anomaly-case={finding?.mismatch ? "yes" : "no"} data-testid="case-file">
+      <div className="flex flex-wrap items-center gap-3 border-b border-[var(--rp-border)] px-4 py-3">
+        <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--rp-muted)]">Case file</div>
+        <div className="flex flex-1 flex-wrap items-center gap-3">
       <span className="text-sm">Original:</span>
       <select className="rounded border px-2 py-1 text-sm" value={fid ?? ""} onChange={(e) => setFid(Number(e.target.value))}>
         {cobols.map((f) => <option key={f.id} value={f.id}>{f.path}</option>)}</select>
@@ -59,8 +104,46 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
         {candOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
       <span className="text-xs text-slate-500">All executions run in isolated Docker workers. Long operations take 1–4 minutes.</span>
     </div>
+      </div>
+      <div className="grid grid-cols-1 gap-0 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="p-4">
+          {!finding ? <div className="text-[13px] text-[var(--rp-muted)]">No differential or hunt is recorded for this candidate yet. Start with the counterexample hunt below; nothing is inferred without an execution.</div> : <>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="rp-display text-[16px] font-semibold">{finding.mismatch ? "Behaviour differs from GnuCOBOL" : "No mismatch on the tested inputs"}</span>
+              <Badge tone={finding.mismatch ? "bad" : "ok"}>{finding.verdict}</Badge>
+              <span className="text-xs text-[var(--rp-muted)]">{finding.source} · {finding.cases} cases · {finding.when}</span>
+              {finding.stale && <Evidence state="stale" />}</div>
+            {finding.diffs?.length > 0 && <div className="mt-3"><EvidenceDiff diffs={finding.diffs} testid="case-diff" /></div>}
+            {finding.inputs && <div className="mt-3"><div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--rp-muted)]">Counterexample input</div>
+              <div className="mt-1 flex flex-wrap gap-1.5">{Object.entries(finding.inputs).map(([k, v]) => <span key={k} className="rp-chip font-mono text-[12px]">{k}=<b>{String(v)}</b></span>)}</div></div>}
+            {finding.rules?.length > 0 && <div className="mt-3"><div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--rp-muted)]">Source-linked business rules</div>
+              <ul className="mt-1 space-y-1">{finding.rules.slice(0, 4).map((r: any) => <li key={r.rule_id} className="text-[13px]"><span className="font-mono text-[var(--rp-accent-text)]">{r.rule_id}</span> {r.condition}
+                <span className="text-xs text-[var(--rp-muted)]"> · COBOL L{r.evidence.start_line}{r.on_boundary ? " · on the boundary" : ""}</span></li>)}</ul></div>}
+            {!finding.rules && finding.mismatch && <p className="mt-3 text-xs text-[var(--rp-muted)]">Rule links and the source mapping come from a hunt run in this view (they are not stored in the run summary).</p>}
+          </>}
+        </div>
+        <aside className="border-t border-[var(--rp-border)] p-4 lg:border-l lg:border-t-0" aria-label="Evidence trail">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--rp-muted)]">Evidence trail</div>
+          {trail.length === 0 ? <div className="mt-2 text-xs text-[var(--rp-muted)]">Nothing recorded for this candidate.</div>
+            : <ol className="rp-trail mt-2 space-y-1.5">{trail.slice(0, 8).map((e: any) => <li key={e.key} data-tone={e.tone} className="text-[12px]">
+              <span className="font-mono">{e.label}</span> <span className="text-[var(--rp-muted)]">{e.detail}</span>{e.stale && <> <Evidence state="stale" /></>}</li>)}</ol>}
+        </aside>
+      </div>
+    </section>
 
-    <div className={card}>
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
+      <nav aria-label="Investigations" className="rp-invindex rp-scroll flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+        {INV.map(([id, title, purpose], n) => <button key={id} data-testid={`inv-${id}`} aria-current={active === id ? "true" : undefined}
+          onClick={() => { location.hash = hashFor("lab", id); setActive(id); }}
+          className={`rp-invitem min-w-[210px] shrink-0 rounded-lg border px-3 py-2 text-left lg:min-w-0 ${active === id ? "is-on" : ""}`}>
+          <div className="flex items-center gap-2"><span className="font-mono text-[10px] text-[var(--rp-faint)]">{String(n + 1).padStart(2, "0")}</span>
+            <span className="text-[13px] font-semibold text-[var(--rp-fg)]">{title}</span>
+            <span className="ml-auto text-[10.5px] text-[var(--rp-muted)]">{status(id)}</span></div>
+          <div className="mt-0.5 hidden pl-6 text-[11.5px] leading-snug text-[var(--rp-muted)] lg:block">{purpose}</div></button>)}
+        <a href={hashFor("adaptive")} className="mt-2 flex items-center gap-1.5 px-3 text-[12px] text-[var(--rp-accent-text)] hover:underline"><Icon name="flask" size={13} />Adaptive tests for surviving mutants</a>
+      </nav>
+      <div className="min-w-0 space-y-3">
+      {active === "vl-hunt" && <div className={card}>
       <div className="rp-kicker" aria-hidden="true">Anomaly detection</div><h2 id="vl-hunt" className="scroll-mt-16 font-semibold">1 · Counterexample investigation (bug hunt)</h2>
       <p className="text-xs text-slate-500">Boundary values + Hypothesis-generated + precision + invalid inputs, one batched worker run per side, then minimisation.</p>
       <button className={btn} disabled={!fid} onClick={() => run(async () => setHunt(await post("hunt")))}>Hunt for bugs</button>
@@ -75,9 +158,8 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
           <div className="text-xs"><b>Candidate source:</b> {hunt.minimal.source_mapping.slice(0, 2).map((m: any) => `${m.rule_id} → lines ${m.candidate_lines.map((x: number[]) => x[0]).join(",")} [${m.method}]`).join(" · ")}</div>
         </div>}
       </div>}
-    </div>
-
-    <div className={card}>
+    </div>}
+      {active === "vl-formal" && <div className={card}>
       <div className="rp-kicker" aria-hidden="true">Proof chamber</div><h2 id="vl-formal" className="scroll-mt-16 font-semibold">2 · Mathematical verification (bounded Z3)</h2>
       <button className={btn} disabled={!fid} onClick={() => run(async () => setFormal(await post("formal")))}>Run symbolic check</button>
       {formal && <div className="space-y-1 text-sm">
@@ -88,15 +170,14 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
           <div>Confirmed by real GnuCOBOL + candidate execution: <b>{String(formal.counterexample.validation?.confirmed)}</b>; prediction matches execution: {String(formal.counterexample.validation?.prediction_matches_execution)}</div>
           {formal.counterexample.validation && <DiffTable diffs={formal.counterexample.validation.diffs} />}</div>}
         {formal.unsupported?.length > 0 && <div className="text-xs text-amber-800">Unsupported: {formal.unsupported.map((u: any) => `${u.side}: ${u.reason}${u.where ? " @" + u.where : ""}`).join("; ")}</div>}
-        <details className="text-xs"><summary className="cursor-pointer">Domain, assumptions, formulas</summary>
+        <details className="text-xs" open><summary className="cursor-pointer">Declared domain and assumptions (the result holds only inside them)</summary>
           <ul className="list-disc pl-5">{formal.domain.map((d: any) => <li key={d.field}>{d.field}: {d.range ?? JSON.stringify(d.values)}</li>)}</ul>
           <ul className="list-disc pl-5">{formal.assumptions.map((a: string) => <li key={a}>{a}</li>)}</ul>
           {formal.counterexample && <pre className={pre}>{JSON.stringify(formal.counterexample.formula, null, 1)}</pre>}
         </details>
       </div>}
-    </div>
-
-    <div className={card}>
+    </div>}
+      {active === "vl-repair" && <div className={card}>
       <div className="rp-kicker" aria-hidden="true">Self-healing</div><h2 id="vl-repair" className="scroll-mt-16 font-semibold">3 · Repair review (self-healing)</h2>
       <p className="text-xs text-slate-500">Deterministic operator/constant patches only, at most 2 attempts per defect; each is re-tested on failing cases, the 1001-case regression set and the symbolic check. Nothing is accepted without approval.</p>
       <button className={btn} disabled={!fid} onClick={() => run(async () => { setRep(await post("repairs")); await loadRepairs(); })}>Propose repair</button>
@@ -115,9 +196,8 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
         </div>
         <details className="text-xs"><summary className="cursor-pointer">Before / after</summary><div className="grid grid-cols-2 gap-2"><pre className={pre}>{repDetail.before}</pre><pre className={pre}>{repDetail.after}</pre></div></details>
       </div>}
-    </div>
-
-    <div className={card}>
+    </div>}
+      {active === "vl-coverage" && <div className={card}>
       <div className="rp-kicker" aria-hidden="true">Spectral rule scan</div><h2 id="vl-coverage" className="scroll-mt-16 font-semibold">4 · Business-rule coverage (Ghost Rule Detector)</h2>
       <p className="text-xs text-slate-500">Uses the latest differential/hunt run and symbolic result for this exact candidate. A mapping alone is never behavioural verification.</p>
       <button className={btn} disabled={!fid} onClick={() => run(async () => setCov(await api.get(`/api/projects/${p.id}/coverage?file_id=${fid}&candidate=${encodeURIComponent(cand)}`)))}>Analyse rule coverage</button>
@@ -136,9 +216,8 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
             <div><b>Formal</b> {r.evidence_chain.formal ? `#${r.evidence_chain.formal.verification_id} ${r.evidence_chain.formal.status}` : "none"}</div>
             <pre className={pre}>{r.evidence_chain.cobol.snippet}</pre></td></tr>}
         </Fragment>)}</tbody></table></div>}
-    </div>
-
-    <div className={card}>
+    </div>}
+      {active === "vl-policy" && <div className={card}>
       <div className="rp-kicker" aria-hidden="true">Inherited curses</div><h2 id="vl-policy" className="scroll-mt-16 font-semibold">5 · Legacy policy violations (independent business policy)</h2>
       {!hasPolicy && <p className="text-xs text-slate-500">This project has no approved policy (.json). Load the payroll demo to see this panel in action.</p>}
       <button className={btn} disabled={!fid || !hasPolicy} onClick={() => run(async () => setPol(await post("policy", { file_id: fid, candidates: [cand, ...(cand.startsWith("generated:") ? [cand === "generated:java" ? "generated:python" : "generated:java"] : [])] })))}>Evaluate against policy</button>
@@ -150,19 +229,18 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
             {f.needs_business_owner_approval && <button className="ml-2 underline" onClick={() => run(async () => { const v = await promptAction(`Business-owner approval for ${f.assertion}`, "Records an intentional change to this policy assertion. Local demo identity: the name is typed, not authenticated.", [{ name: "who", label: "Business owner name" }, { name: "note", label: "Justification", multiline: true }], { confirm: "Record approval" }); const who = v?.who.trim(); const note = v?.note.trim(); if (who && note) { await post("policy/approve", { assertion: f.assertion, candidate_sha256: c.candidate_sha256, approver: who, role: "business-owner", note }); setPol(await post("policy", { file_id: fid, candidates: [cand] })); } })}>business-owner approval</button>}</li>)}</ul></div>)}
         {Object.keys(pol.examples).length > 0 && <details className="text-xs"><summary className="cursor-pointer">Example violating cases</summary><pre className={pre}>{JSON.stringify(pol.examples, null, 1)}</pre></details>}
       </div>}
-    </div>
-
-    <div className={card}>
+    </div>}
+      {active === "vl-mutation" && <div className={card}>
       <div className="rp-kicker" aria-hidden="true">Controlled experiment</div><h2 id="vl-mutation" className="scroll-mt-16 font-semibold">6 · Mutation testing</h2>
       <button className={btn} disabled={!fid} onClick={() => run(async () => setMut(await post("mutation", { ...body, limit: 30 })))}>Run mutation tests (30 mutants)</button>
+      <a className="ml-3 text-xs text-[var(--rp-accent-text)] hover:underline" href={hashFor("adaptive")}>Investigate survivors with adaptive tests</a>
       {mut && <div className="text-sm">
         <div>Score <b>{mut.summary.mutation_score ?? "n/a"}</b> = killed {mut.summary.counts.killed} / ({mut.summary.counts.killed} + survived {mut.summary.counts.survived}); invalid {mut.summary.counts.invalid} and timed-out {mut.summary.counts["timed-out"]} excluded · {mut.summary.mutants_selected} of {mut.summary.mutants_enumerated} mutants · suite {mut.summary.suite_cases} cases</div>
         <div className="text-xs text-slate-500">{mut.summary.score_definition}</div>
         <table className="mt-1 w-full text-xs"><tbody>{mut.mutants.map((m: any) => <tr key={m.id} className="border-t"><td>L{m.line}</td><td>{m.op}</td><td className="font-mono">{m.description}</td><td data-mut={m.status} className={m.status === "survived" ? "text-amber-700 font-semibold" : ""}>{m.status}</td><td>{m.killed_by ? `${m.killed_by.case} (${m.killed_by.reason})` : m.reason ?? ""}</td></tr>)}</tbody></table>
       </div>}
-    </div>
-
-    <div className={card}>
+    </div>}
+      {active === "vl-passport" && <div className={card}>
       <div className="rp-kicker" aria-hidden="true">Evidence dossier</div><h2 id="vl-passport" className="scroll-mt-16 font-semibold">7 · Proof Passport</h2>
       <p className="text-xs text-slate-500">Bundles the evidence recorded for this exact candidate. A hash proves integrity, not correctness. Verify with <code>python scripts/verify_passport.py passport.json --rerun</code>.</p>
       <button className={btn} disabled={!fid} onClick={() => run(async () => setPp(await post("passport")))}>Export Proof Passport</button>
@@ -173,6 +251,8 @@ export default function Verification({ p, run }: { p: Project; run: Run }) {
         <div className="text-xs"><b>Unresolved risks:</b><ul className="list-disc pl-5">{pp.passport.unresolved_risks.map((r: string) => <li key={r}>{r}</li>)}</ul></div>
         <details className="text-xs"><summary className="cursor-pointer">Report preview</summary><pre className={pre}>{pp.report}</pre></details>
       </div>}
+    </div>}
+      </div>
     </div>
   </div>;
 }

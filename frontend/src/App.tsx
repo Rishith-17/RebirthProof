@@ -3,15 +3,17 @@ import { api, Project, Rule } from "./api";
 import { Autopsy, Conversion, Rules, Runs, Twin } from "./Core";
 import Verification from "./Verification";
 import { Adaptive, ApiPlayground, Ask, Docs, GeneratedApp, JobsAI, Planner, Security } from "./Enterprise";
-import { DataMigration, HistoryPanel, Impact, InventoryDemo, PolicyManager, Readiness, TimeMachine } from "./Business";
+import { DataMigration, Impact, InventoryDemo, PolicyManager, Readiness, TimeMachine } from "./Business";
 import CommandCenter from "./CommandCenter";
 import Studio from "./Studio";
 import PassportViewer from "./Passport";
 import DemoGuide from "./Demo";
 import Intro from "./Intro";
 const DependencyMap = lazy(() => import("./DepMap")); // @xyflow/react is loaded only when the map opens
-import { GROUPS, hashFor, parseHash, Route, RouteId, ROUTES, routeKey } from "./routes";
-import { ago, Badge, Button, ConfirmHost, cx, Empty, Evidence, Kbd, Notice, notify, PageHeader, Panel, Skeleton, useNotes } from "./ui";
+import { Group, GROUP_META, GROUPS, hashFor, parseHash, Route, RouteId, ROUTES, routeKey } from "./routes";
+import Entry from "./Entry";
+import MigrationHistory from "./History";
+import { ago, Badge, Button, ConfirmHost, cx, Empty, Evidence, Icon, Kbd, Notice, notify, PageHeader, Panel, Skeleton, useNotes } from "./ui";
 
 type Health = { execution: { isolated: boolean; mode: string; java_worker?: boolean }; mode: string };
 export type Ctx = {
@@ -45,7 +47,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState(validTheme(store.get("theme", "resurrection")));
   const [intro, setIntro] = useState(false);
-  const [collapsed, setCollapsed] = useState(store.get("sidebar", "open") === "collapsed");
+  const [entry, setEntry] = useState(() => store.get("entered", "") !== "1" && (location.hash === "" || location.hash === "#" || location.hash === "#/"));
+  const [collapsed, setCollapsed] = useState(store.get("sidebar", window.innerWidth < 1100 ? "collapsed" : "open") === "collapsed");
   const [palette, setPalette] = useState(false);
   const [settings, setSettings] = useState(false);
   const [demo, setDemo] = useState(store.get("demo", "off") === "on");
@@ -54,6 +57,7 @@ export default function App() {
   const [jobsTick, setJobsTick] = useState(0);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; store.set("theme", theme); }, [theme]);
+  useEffect(() => { const f = () => { if (window.innerWidth < 1100) setCollapsed(true); }; window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   useEffect(() => { const f = () => setLoc(parseHash(location.hash)); window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
   useEffect(() => { if (loc.anchor) setTimeout(() => document.getElementById(loc.anchor!)?.scrollIntoView({ behavior: "smooth", block: "start" }), 250); }, [loc.id, loc.anchor, project?.id]);
 
@@ -101,6 +105,8 @@ export default function App() {
     jobsTick, watchJobs: () => setJobsTick((t) => t + 1) };
   const route = ROUTES.find((r) => r.id === loc.id && (r.anchor ?? undefined) === (loc.anchor ?? undefined)) ?? ROUTES.find((r) => r.id === loc.id)!;
 
+  const enter = () => { store.set("entered", "1"); setEntry(false); };
+  if (entry) return <AppCtx.Provider value={ctx}><Entry onEnter={enter} /><ConfirmHost /></AppCtx.Provider>;
   return <AppCtx.Provider value={ctx}>
     <div className="flex h-screen overflow-hidden">
       <Sidebar collapsed={collapsed} setCollapsed={(c) => { setCollapsed(c); store.set("sidebar", c ? "collapsed" : "open"); }} current={route} />
@@ -139,11 +145,11 @@ function cobolId(p: Project) { return p.files.find((f) => f.language === "cobol"
 /* Resurrection-theme section labels (hidden in the dark and light themes); feature names stay unchanged. */
 const KICKER: Partial<Record<RouteId, string>> = {
   command: "Mission control", autopsy: "Forensic examination", dna: "Recovered intelligence", ask: "Interrogate the archive",
-  depmap: "Neural map of the legacy", docs: "Recovered knowledge", planner: "Resurrection plan", security: "Forensic security sweep",
+  depmap: "Software DNA explorer", docs: "Recovered knowledge", planner: "Resurrection plan", security: "Forensic security sweep",
   studio: "Reconstruction chamber", targets: "Source-to-target trace", api: "Living interface", app: "Reanimated interface",
-  datamig: "Data transfusion", lab: "Proof laboratory", twin: "Twin execution", adaptive: "Survivor investigation", jobs: "Experiment queue",
+  datamig: "Data transfusion", lab: "Investigation room", twin: "Twin execution", adaptive: "Survivor investigation", jobs: "Experiment queue",
   timemachine: "Historical investigation", impact: "Measured consequences", policies: "Codified intent", inventory: "Stateful specimen",
-  history: "Chronicle", passport: "Evidence dossier", guardian: "Containment gate", runs: "Evidence vault",
+  history: "Migration time machine", passport: "Evidence dossier", guardian: "Containment gate", runs: "Evidence vault",
 };
 function Page({ id, q }: { id: RouteId; q?: string }) {
   return <div className="rp-feature" data-feature={id} key={id}>
@@ -185,7 +191,7 @@ function PageBody({ id, q }: { id: RouteId; q?: string }) {
     case "impact": return <>{head("Financial Impact", "Observed totals are exact sums over replayed transactions. Projections are hypothetical and need explicit assumptions.")}<Impact p={p} run={run} replayId={replayId ?? latestReplay} /></>;
     case "policies": return <>{head("Policy Manager", "Versioned executable business policies with business-owner approval (local demo identity).")}<PolicyManager p={p} run={run} /></>;
     case "inventory": return <>{head("Inventory Demo", "Stateful inventory control through an external state adapter (not native COBOL file migration).")}<InventoryDemo p={p} run={run} /></>;
-    case "history": return <>{head("Migration History & Rollback", "Immutable versions, hash-chained audit trail (tamper-evident, not tamper-proof), releases and rollback.")}<div id="releases" /><HistoryPanel p={p} run={run} /></>;
+    case "history": return <>{head("Migration History", "Immutable versions with their recorded ancestry, releases and rollback. Audit chain: tamper-evident, not tamper-proof.")}<MigrationHistory p={p} run={run} go={app.go} /></>;
     case "passport": return needCobol(<PassportViewer />);
     case "guardian": return <>{head("Deployment Guardian", "Evidence-based release gates. Mandatory gates cannot be bypassed; waivers are documented and never count as verified.")}<Readiness p={p} run={run} /></>;
     case "runs": return <>{head("Evidence Log", "Every persisted run with target, toolchain and freshness.")}<Runs key={app.jobsTick} p={p} /></>;
@@ -194,17 +200,14 @@ function PageBody({ id, q }: { id: RouteId; q?: string }) {
 
 function VerificationLab() {
   const { project: p, run, go } = useApp();
-  const sections = [["vl-hunt", "Counterexamples"], ["vl-formal", "Formal"], ["vl-repair", "Repair"], ["vl-coverage", "Rule coverage"],
-    ["vl-policy", "Inherited vs migration defects"], ["vl-mutation", "Mutation"], ["vl-passport", "Passport"]];
   return <>
-    <PageHeader title="Verification Lab" description="Investigate actual original-versus-migrated behaviour. No aggregate correctness percentage is shown: each piece of evidence keeps its own state and scope."
+    <PageHeader title="Verification Lab" description="Each investigation runs the original under GnuCOBOL and the candidate on identical inputs. No aggregate correctness percentage is shown: every piece of evidence keeps its own state, scope and age."
       actions={<Button onClick={() => go("jobs")}>Quick vs full modes</Button>} />
-    <div className="mb-3 grid grid-cols-[1fr_auto] gap-3">
-      <div className="flex flex-wrap gap-1.5">{sections.map(([a, l]) => <Button key={a} size="sm" variant="ghost" onClick={() => go("lab", a)}>{l}</Button>)}</div>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
       <EvidenceLegend />
+      <span className="text-[11.5px] text-[var(--rp-muted)]">Quick Investigation is always labelled SAMPLED. Hunt, Z3 and mutation run real isolated executions and can take minutes; results persist and are reused while fresh.</span>
     </div>
-    <Notice tone="neutral"><b>Modes.</b> Quick Investigation runs a seeded sample and is always labelled SAMPLED. Full verification here (hunt, Z3, mutation) runs real isolated executions and can take minutes; results persist and are reused while fresh.</Notice>
-    <div className="mt-3"><Verification key={p!.id} p={p!} run={run} /></div>
+    <Verification key={p!.id} p={p!} run={run} />
   </>;
 }
 
@@ -251,50 +254,81 @@ function Projects() {
 
 /* ---- chrome ------------------------------------------------------------------------------------ */
 function Sidebar({ collapsed, setCollapsed, current }: { collapsed: boolean; setCollapsed: (c: boolean) => void; current: Route }) {
+  const { go } = useApp();
+  const [group, setGroup] = useState<Group>(current.group as Group);
+  const [adv, setAdv] = useState(false);
+  useEffect(() => { setGroup(current.group as Group); }, [current.group]);
+  const items = ROUTES.filter((r) => r.group === group);
+  const primary = items.filter((r) => !r.advanced), advanced = items.filter((r) => r.advanced);
+  const showAdv = adv || advanced.some((r) => routeKey(r) === routeKey(current));
+  const pick = (g: Group) => {
+    if (g === group && !collapsed) { setCollapsed(true); return; }
+    setGroup(g); setCollapsed(false);
+    if (g === "Overview" && current.group !== "Overview") go("command");
+  };
+  const item = (r: Route) => { const active = routeKey(r) === routeKey(current);
+    return <button key={routeKey(r)} onClick={() => go(r.id, r.anchor)} aria-current={active ? "page" : undefined}
+      className={cx("rp-navitem flex w-full items-center gap-2 rounded-md px-2.5 py-[7px] text-left text-[13px]", active ? "is-active" : "text-[var(--rp-fg-2)] hover:bg-[var(--rp-subtle)]", r.anchor && "pl-5 text-[12.5px]")}>
+      <span className="truncate">{r.label}</span></button>; };
+  return <div className="flex shrink-0">
+    <nav aria-label="Workspaces" className="rp-rail flex w-14 shrink-0 flex-col items-center gap-1 border-r border-[var(--rp-border)] bg-[var(--rp-surface)] py-2">
+      <button onClick={() => go("command")} aria-label="RebirthProof home" title="RebirthProof · Project Lazarus" className="rp-logo mb-2 grid h-9 w-9 place-items-center rounded-lg">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 2.5l8.2 4.7v9.6L12 21.5l-8.2-4.7V7.2z" fill="none" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M12 12l8.2-4.8M12 12v9.5M12 12L3.8 7.2" stroke="currentColor" strokeWidth="1.5" opacity=".55" /><circle cx="12" cy="12" r="2" fill="currentColor" /></svg></button>
+      {GROUPS.map((g) => { const on = current.group === g;
+        return <button key={g} onClick={() => pick(g)} title={`${g}: ${GROUP_META[g].blurb}`} aria-label={g} aria-expanded={g === group && !collapsed} data-testid={`rail-${g.toLowerCase()}`}
+          className={cx("rp-railbtn relative grid h-10 w-10 place-items-center rounded-lg", on ? "is-current" : "", g === group && !collapsed ? "is-open" : "")}>
+          <Icon name={GROUP_META[g].icon} size={19} /><span className="rp-raillabel">{g}</span></button>; })}
+      <div className="flex-1" />
+      <button onClick={() => go("projects")} title="Projects and uploads" aria-label="Projects" className={cx("rp-railbtn grid h-10 w-10 place-items-center rounded-lg", current.id === "projects" && "is-current")}><Icon name="projects" size={19} /></button>
+      <button onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} title={collapsed ? "Expand navigation" : "Collapse navigation"}
+        className="rp-railbtn grid h-9 w-10 place-items-center rounded-lg text-[var(--rp-muted)]"><span className={cx("inline-block transition-transform", !collapsed && "rotate-180")}><Icon name="chevron" size={16} /></span></button>
+    </nav>
+    {!collapsed && <aside className="rp-contextnav flex w-52 shrink-0 flex-col border-r border-[var(--rp-border)] bg-[var(--rp-surface)]" aria-label={`${group} navigation`}>
+      <div className="px-4 pb-3 pt-4"><div className="rp-display text-[15px] font-semibold text-[var(--rp-fg)]">{group}</div>
+        <div className="mt-0.5 text-[12px] leading-snug text-[var(--rp-muted)]">{GROUP_META[group].blurb}</div></div>
+      <div className="rp-scroll flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
+        {primary.map(item)}
+        {advanced.length > 0 && <>
+          <button onClick={() => setAdv(!showAdv)} aria-expanded={showAdv} className="mt-3 flex w-full items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--rp-faint)] hover:text-[var(--rp-fg-2)]">
+            <span className={cx("inline-block transition-transform", showAdv && "rotate-90")}><Icon name="chevron" size={12} /></span>Advanced ({advanced.length})</button>
+          {showAdv && advanced.map(item)}</>}
+      </div>
+      <div className="border-t border-[var(--rp-border)] px-4 py-2.5 text-[11px] text-[var(--rp-faint)]"><Kbd>Ctrl K</Kbd> to jump anywhere</div>
+    </aside>}
+  </div>;
+}
+
+function ProjectSwitcher() {
   const { project, projects, open, go, run } = useApp();
   const [menu, setMenu] = useState(false);
-  return <aside className={cx("flex shrink-0 flex-col border-r border-[var(--rp-border)] bg-[var(--rp-surface)] transition-[width] duration-150", collapsed ? "w-12" : "w-60")}>
-    <div className="flex h-11 items-center gap-2 border-b border-[var(--rp-border)] px-3">
-      <div className="rp-logo grid h-6 w-6 shrink-0 place-items-center rounded-sm bg-[var(--rp-accent)] font-mono text-[11px] font-bold text-white">RP</div>
-      {!collapsed && <span className="min-w-0 leading-tight"><span className="block text-[13px] font-semibold tracking-tight">RebirthProof</span>
-        <span className="rp-brand-sub block truncate text-[10px] text-[var(--rp-muted)]">The Resurrection Lab</span></span>}
-      <button aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} className="ml-auto text-[var(--rp-muted)] hover:text-[var(--rp-fg)]" onClick={() => setCollapsed(!collapsed)}>{collapsed ? "»" : "«"}</button>
-    </div>
-    {!collapsed && <div className="relative border-b border-[var(--rp-border)] p-2">
-      <button data-testid="project-switcher" onClick={() => setMenu(!menu)} className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[13px] hover:bg-[var(--rp-subtle)]">
-        <span className="truncate">{project?.name ?? "No project"}</span><span className="text-[var(--rp-muted)]">▾</span></button>
-      {menu && <div className="absolute left-2 right-2 top-11 z-30 rounded border border-[var(--rp-border-strong)] bg-[var(--rp-surface)] py-1 shadow-xl">
-        {projects.slice(0, 12).map((x) => <button key={x.id} className="block w-full truncate px-3 py-1.5 text-left text-[13px] hover:bg-[var(--rp-subtle)]"
-          onClick={() => { setMenu(false); run(async () => { await open(x.id); }); }}>{x.name}</button>)}
-        <div className="my-1 border-t border-[var(--rp-border)]" />
-        <button className="block w-full px-3 py-1.5 text-left text-[13px] text-[var(--rp-accent-text)] hover:bg-[var(--rp-subtle)]" onClick={() => { setMenu(false); go("projects"); }}>All projects / upload…</button>
-      </div>}
+  return <div className="relative">
+    <button data-testid="project-switcher" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu}
+      className="flex max-w-[170px] items-center gap-2 rounded-md border xl:max-w-[260px] border-[var(--rp-border)] bg-[var(--rp-sunken)] px-2.5 py-1 text-left text-[13px] hover:border-[var(--rp-border-strong)]">
+      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: project ? "var(--rp-emerald)" : "var(--rp-faint)" }} />
+      <span className="truncate">{project?.name ?? "No project"}</span><span className="text-[var(--rp-muted)]">▾</span></button>
+    {menu && <div role="menu" className="absolute left-0 top-9 z-40 w-72 rounded-md border border-[var(--rp-border-strong)] bg-[var(--rp-surface)] py-1 shadow-xl">
+      {projects.slice(0, 12).map((x) => <button role="menuitem" key={x.id} className="block w-full truncate px-3 py-1.5 text-left text-[13px] hover:bg-[var(--rp-subtle)]"
+        onClick={() => { setMenu(false); run(async () => { await open(x.id); }); }}>{x.name}</button>)}
+      <div className="my-1 border-t border-[var(--rp-border)]" />
+      <button role="menuitem" className="block w-full px-3 py-1.5 text-left text-[13px] text-[var(--rp-accent-text)] hover:bg-[var(--rp-subtle)]" onClick={() => { setMenu(false); go("projects"); }}>All projects / upload…</button>
     </div>}
-    <nav className="rp-scroll flex-1 overflow-y-auto py-2">{GROUPS.map((g) => <div key={g} className="mb-2">
-      {!collapsed && <div className="px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--rp-faint)]">{g}</div>}
-      {ROUTES.filter((r) => r.group === g).map((r) => {
-        const active = routeKey(r) === routeKey(current);
-        return <button key={routeKey(r)} title={r.label} onClick={() => go(r.id, r.anchor)}
-          className={cx("flex w-full items-center gap-2 px-4 py-[5px] text-left text-[13px]", active ? "bg-[var(--rp-accent-tint)] font-medium text-[var(--rp-accent-text)]" : "text-[var(--rp-fg-2)] hover:bg-[var(--rp-subtle)]",
-            r.anchor && !collapsed && "pl-6 text-[12.5px]")}>
-          {collapsed ? <span className="w-full text-center font-mono text-[11px]">{r.label.slice(0, 2)}</span> : r.label}</button>;
-      })}</div>)}</nav>
-  </aside>;
+  </div>;
 }
 
 function TopBar({ route, onPalette, onSettings, demo, onDemo }: { route: Route; onPalette: () => void; onSettings: () => void; demo: boolean; onDemo: () => void }) {
-  const { project, health } = useApp();
-  return <header className="flex h-11 shrink-0 items-center gap-3 border-b border-[var(--rp-border)] bg-[var(--rp-surface)] px-4">
+  const { health } = useApp();
+  return <header className="rp-topbar flex h-12 shrink-0 items-center gap-3 border-b border-[var(--rp-border)] bg-[var(--rp-surface)] px-4">
+    <ProjectSwitcher />
     <nav aria-label="Breadcrumb" className="flex min-w-0 shrink items-center gap-1.5 whitespace-nowrap text-[13px] text-[var(--rp-muted)]">
-      <span className="max-w-[200px] truncate">{project?.name ?? "No project"}</span><span>/</span><span>{route.group}</span><span>/</span>
-      <span className="font-medium text-[var(--rp-fg)]">{route.label}</span></nav>
-    <GlobalSearch />
+      <span className="hidden 2xl:inline">{route.group}</span><span aria-hidden="true" className="hidden 2xl:inline">/</span><span className="truncate font-medium text-[var(--rp-fg)]">{route.label}</span></nav>
     <div className="ml-auto flex items-center gap-2">
-      {health && <Badge tone={health.execution.isolated ? "ok" : "warn"} title="Execution isolation mode">{health.execution.isolated ? "isolated workers" : "trusted samples only"}</Badge>}
-      {health && <Badge tone="neutral" title="AI mode">{health.mode === "deterministic-demo" ? "deterministic" : "bedrock"}</Badge>}
+      <div className="hidden lg:block"><GlobalSearch /></div>
+      {health && <span className="hidden xl:inline-flex"><Badge tone={health.execution.isolated ? "ok" : "warn"} title={`Execution: ${health.execution.mode}${health.execution.java_worker ? " · Java worker ready" : ""}`}>{health.execution.isolated ? "isolated workers" : "trusted samples only"}</Badge></span>}
+      {health && <span className="hidden 2xl:inline-flex"><Badge tone="neutral" title="AI mode">{health.mode === "deterministic-demo" ? "deterministic" : "bedrock"}</Badge></span>}
       <Button size="sm" variant={demo ? "primary" : "secondary"} onClick={onDemo} data-testid="demo-toggle">Demo guide</Button>
       <Notifications />
-      <Button size="sm" variant="ghost" onClick={onPalette} aria-label="Command palette"><Kbd>Ctrl K</Kbd></Button>
+      <Button size="sm" variant="ghost" onClick={onPalette} aria-label="Command palette" className="hidden lg:inline-flex"><Kbd>Ctrl K</Kbd></Button>
       <Button size="sm" variant="ghost" onClick={onSettings} aria-label="Settings">Settings</Button>
     </div>
   </header>;
@@ -317,7 +351,7 @@ function GlobalSearch() {
   const [q, setQ] = useState("");
   const [openList, setOpenList] = useState(false);
   const hits = q.trim() ? idx.filter((x) => q.toLowerCase().split(/\s+/).every((t) => x.keys.includes(t))).slice(0, 8) : [];
-  return <div className="relative w-80">
+  return <div className="relative w-52 2xl:w-72">
     <input aria-label="Global search" value={q} onChange={(e) => { setQ(e.target.value); setOpenList(true); }} onBlur={() => setTimeout(() => setOpenList(false), 150)}
       onKeyDown={(e) => { if (e.key === "Enter" && q.trim()) { if (hits[0] && hits[0].kind === "page") go(hits[0].route.id, hits[0].route.anchor); else go("ask", undefined, q); setQ(""); setOpenList(false); } }}
       placeholder="Search pages, files, rules… (Enter asks your legacy)" className="h-7 w-full rounded border px-2 text-xs" />
@@ -338,6 +372,7 @@ function Palette({ onClose, theme, setTheme, openDemo, playIntro }: { onClose: (
     { label: "Open demo guide", keys: "demo guide tour competition", act: openDemo },
     ...THEMES.filter(([id]) => id !== theme).map(([id, l]) => ({ label: `Use ${l} theme`, keys: `theme ${id} appearance`, act: () => setTheme(id) })),
     { label: "Play intro", keys: "intro cinematic tagline resurrection", act: playIntro },
+    { label: "Open the Project Lazarus entry screen", keys: "entry welcome lazarus home start", act: () => { localStorage.removeItem("rp.entered"); location.hash = ""; location.reload(); } },
     ...(["wholesale", "payroll", "inventory", "security"] as DemoKind[]).map((k) => ({ label: `Open ${k} demo project`, keys: `open load demo ${k}`, act: () => run(async () => { await loadDemo(k); go("command"); }) })),
   ];
   const items = [

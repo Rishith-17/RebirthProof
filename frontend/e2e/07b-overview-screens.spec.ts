@@ -59,6 +59,32 @@ test("Resurrection theme: command center, studio, lab, dependency map, guardian"
   await expect(gate).toHaveAttribute("data-ready", /yes|no/);
   await expect(gate.locator("[data-ev]").first()).toBeVisible();
   await shot(page, "07b-deployment-guardian");
+
+  // Migration History time machine: real versions, ancestry only where recorded, inspector and comparison
+  await page.goto("/#/history");
+  const graphH = page.getByTestId("branch-graph");
+  await expect(graphH.locator(".rp-vnode").first()).toBeVisible();
+  const child = graphH.locator(".rp-ancestry");
+  await graphH.locator(".rp-vnode .rp-vdot").last().click();
+  await expect(page.getByTestId("version-inspector")).toContainText("sha256");
+  if (await child.count()) { await page.getByTestId("compare-parent").click(); await expect(page.getByTestId("version-compare")).toBeVisible(); }
+  await shot(page, "07b-migration-history");
+  await page.getByTestId("history-evidence").click();
+  await expect(page.getByText(/events checked/)).toBeVisible();
+
+  // wide layouts
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/#/studio");
+  await page.getByTestId("resurrect").click();
+  await expect(page.getByTestId("modern-code")).toBeVisible();
+  await expect(page.getByTestId("chamber").locator("[data-cube]")).toHaveAttribute("data-cube", "assembled"); // generation succeeded, not yet executed
+  await shot(page, "07b-resurrection-studio-1920");
+  await page.goto("/#/lab/vl-hunt");
+  await page.getByTestId("lab-candidate").selectOption(`file:${fileId(p, "faulty_migration_whlbill.py")}`);
+  await expect(page.getByTestId("case-file")).toHaveAttribute("data-anomaly-case", "yes"); // recorded hunt from the repair spec
+  await expect(page.getByTestId("case-diff")).toContainText("TOTAL");
+  await page.evaluate(() => document.querySelector("main")!.scrollTo(0, 0));
+  await shot(page, "07b-verification-lab-1920");
 });
 
 test("themes persist; dark and light still work; reduced motion and narrow layouts", async ({ page, request }) => {

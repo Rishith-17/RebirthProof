@@ -4,7 +4,7 @@ import { confirmAction } from "./ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Run = (fn: () => Promise<void>) => Promise<void>;
-const btn = "inline-flex h-8 items-center whitespace-nowrap rounded border border-transparent bg-[var(--rp-accent)] px-3 text-[13px] font-medium text-white hover:bg-[var(--rp-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45";
+const btn = "inline-flex h-8 items-center whitespace-nowrap rounded border border-transparent bg-[var(--rp-accent)] px-3 text-[13px] font-medium text-[var(--rp-on-accent)] hover:bg-[var(--rp-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45";
 const btn2 = "inline-flex h-7 items-center whitespace-nowrap rounded border border-[var(--rp-border-strong)] bg-[var(--rp-surface-2)] px-2 text-xs hover:bg-[var(--rp-subtle)] disabled:opacity-45";
 const card = "rounded-md border border-[var(--rp-border)] bg-[var(--rp-surface)] p-4 text-[13px] space-y-2";
 const pre = "code max-h-80 overflow-auto rounded border border-[var(--rp-border)] bg-[var(--rp-code-deep)] p-2 text-xs text-[#c3cbd5]";
@@ -128,6 +128,8 @@ export function TimeMachine({ p, run, onReplay }: { p: Project; run: Run; onRepl
   const [open, setOpen] = useState<number | "">("");
   const [rep, setRep] = useState<any>(null);
   const [list, setList] = useState<any[]>([]);
+  const [month, setMonth] = useState<string | null>(null);
+  useEffect(() => setMonth(null), [rep?.replay_id]);
   const loadList = () => api.get<any[]>(`/api/projects/${p.id}/replays`).then(setList);
   useEffect(() => { loadList(); }, [p.id]);
   const [job, setJob] = useJob(async (j) => { if (j.result) { setRep(await api.get(`/api/projects/${p.id}/replays/${j.result.replay_id}`)); onReplay(j.result.replay_id); } loadList(); });
@@ -153,13 +155,20 @@ export function TimeMachine({ p, run, onReplay }: { p: Project; run: Run; onRepl
     </div>
     {rep && <div className={card}>
       <h3 className="font-semibold">Replay #{rep.replay_id}: {rep.summary.verdict} {rep.stale && <span className="text-orange-700">(STALE: {rep.stale_reasons.join("; ")})</span>}</h3>
+      <div className="rp-metrics grid grid-cols-2 gap-2 md:grid-cols-4" data-testid="replay-metrics">
+        {([["Transactions replayed", rep.summary.transactions, rep.summary.period?.join(" → ")], ["Observed discrepancies", rep.summary.discrepancies, rep.summary.first_discrepancy ? `first: ${rep.summary.first_discrepancy}` : "none"],
+          [`Observed net ${rep.summary.money_key} difference`, rep.summary.net_money_difference, `exact Decimal · ${rep.summary.sign}`], ["Dataset", rep.summary.dataset.name, rep.summary.dataset.synthetic ? "SYNTHETIC" : "uploaded"]] as [string, any, any][]).map(([l, v, h]) =>
+          <div key={l} className="rounded-md border border-[var(--rp-border)] bg-[var(--rp-sunken)] px-3 py-2"><div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[var(--rp-muted)]">{l}</div>
+            <div className={`mt-0.5 truncate font-mono text-[17px] ${l.startsWith("Observed d") && Number(v) ? "text-red-700" : ""}`}>{String(v)}</div><div className="truncate text-[11px] text-[var(--rp-muted)]">{h}</div></div>)}</div>
       <div className="text-xs">{rep.summary.transactions} transactions {rep.summary.period?.join(" → ")} · {rep.summary.discrepancies} discrepancies · net {rep.summary.money_key} difference <b>{rep.summary.net_money_difference}</b> ({rep.summary.sign}) · dataset {rep.summary.dataset.name}{rep.summary.dataset.synthetic ? " (SYNTHETIC)" : ""} · {rep.summary.side_effects}</div>
-      <div className="rp-months flex h-32 items-end gap-1">{rep.monthly.map((m: any) => <div key={m.month} className="flex flex-1 flex-col items-center text-[10px]" title={`${m.month}: ${m.discrepancies}/${m.transactions} discrepancies, net ${m.net_difference}`}>
-        <div className={Number(m.net_difference) >= 0 ? "w-full bg-red-400" : "w-full bg-sky-400"} style={{ height: `${Math.round(Math.abs(Number(m.net_difference)) / maxAbs * 100)}px` }} />{m.month.slice(5)}</div>)}</div>
+      <div className="text-[11px] text-[var(--rp-muted)]">Observed net difference per month (click a month to drill into its transactions){month && <> · showing <b>{month}</b> <button className="underline" onClick={() => setMonth(null)}>show all</button></>}</div>
+      <div className="rp-months flex h-32 items-end gap-1">{rep.monthly.map((m: any) => <button key={m.month} onClick={() => setMonth(month === m.month ? null : m.month)} aria-pressed={month === m.month}
+        className={`rp-month flex h-full flex-1 flex-col items-center justify-end text-[10px] ${month && month !== m.month ? "opacity-40" : ""}`} title={`${m.month}: ${m.discrepancies}/${m.transactions} discrepancies, net ${m.net_difference}`}>
+        <div className={Number(m.net_difference) >= 0 ? "w-full bg-red-400" : "w-full bg-sky-400"} style={{ height: `${Math.round(Math.abs(Number(m.net_difference)) / maxAbs * 100)}px` }} />{m.month.slice(5)}</button>)}</div>
       {rep.final_state && <div className="text-xs"><b>Final stock (original vs candidate)</b>: {rep.final_state.map((x: any) => `${x.item} ${x.original_on_hand}/${x.candidate_on_hand}${x.difference ? " ≠" : ""}`).join(" · ")}</div>}
-      <details className="text-xs" open><summary className="cursor-pointer">Discrepant transactions ({rep.transactions.filter((t: any) => !t.match).length})</summary>
+      <details className="text-xs" open><summary className="cursor-pointer">Discrepant transactions ({rep.transactions.filter((t: any) => !t.match && (!month || String(t.txn_date).startsWith(month))).length}{month ? ` in ${month}` : ""})</summary>
         <table className="rp-timeline w-full" data-testid="replay-timeline"><thead className="text-left text-slate-500"><tr><th>Txn</th><th>Date</th><th>Group</th><th>Differences</th><th>Δ</th><th>Cumulative</th></tr></thead>
-          <tbody>{rep.transactions.filter((t: any) => !t.match).slice(0, 200).map((t: any) => <tr key={t.txn_id} className="border-t"><td>{t.txn_id}</td><td>{t.txn_date}</td><td>{t.group}</td>
+          <tbody>{rep.transactions.filter((t: any) => !t.match && (!month || String(t.txn_date).startsWith(month))).slice(0, 200).map((t: any) => <tr key={t.txn_id} className="border-t"><td>{t.txn_id}</td><td>{t.txn_date}</td><td>{t.group}</td>
             <td className="font-mono">{t.diffs.map((d: any) => `${d.key} ${d.original}→${d.candidate}`).join("; ")}</td><td className="font-mono">{t.money_difference}</td><td className="font-mono">{t.cumulative_difference}</td></tr>)}</tbody></table></details>
     </div>}
   </div>;
@@ -269,6 +278,22 @@ export function HistoryPanel({ p, run }: { p: Project; run: Run }) {
   </div>;
 }
 
+/** Containment lock: one ring segment per real gate result; the shackle opens only when the backend reports ready. */
+function ContainmentLock({ gates, ready }: { gates: any[]; ready: boolean }) {
+  const n = Math.max(gates.length, 1), R = 84, C = 100;
+  const pt = (deg: number, r = R) => [C + r * Math.cos((deg - 90) * Math.PI / 180), C + r * Math.sin((deg - 90) * Math.PI / 180)];
+  return <svg viewBox="0 0 200 200" className="rp-lock h-[200px] w-[200px]" data-open={ready ? "yes" : "no"} role="img" aria-label={ready ? "Containment lock open: gates report ready" : "Containment lock closed: release blocked"}>
+    <circle cx={C} cy={C} r={R + 10} className="rp-lock-halo" />
+    {gates.map((g, i) => { const a0 = (360 / n) * i + 3, a1 = (360 / n) * (i + 1) - 3; const [x0, y0] = pt(a0), [x1, y1] = pt(a1);
+      return <path key={g.gate} d={`M ${x0} ${y0} A ${R} ${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}`} className="rp-lock-seg" data-ev={g.status}><title>{`${g.gate}: ${g.status}`}</title></path>; })}
+    <g className="rp-lock-body">
+      <path className="rp-lock-shackle" d="M 80 98 V 80 a 20 20 0 0 1 40 0 V 98" />
+      <rect x="68" y="96" width="64" height="48" rx="8" className="rp-lock-case" />
+      <circle cx="100" cy="116" r="5" className="rp-lock-key" /><rect x="98" y="118" width="4" height="12" rx="1.5" className="rp-lock-key" />
+    </g>
+  </svg>;
+}
+
 export function Readiness({ p, run }: { p: Project; run: Run }) {
   const fid = cobolFid(p);
   const [cand, setCand] = useState("generated:python");
@@ -287,9 +312,17 @@ export function Readiness({ p, run }: { p: Project; run: Run }) {
       <button className={btn + " bg-emerald-700"} disabled={!actor || !ev?.ready} onClick={() => run(async () => { if (!(await confirmAction("Create a controlled demo release?", "Copies the verified artifact and manifest into data/releases and marks it active. Nothing is deployed to production.", { confirm: "Release", danger: false }))) return; try { setMsg(await api.post(`/api/projects/${p.id}/releases`, { file_id: fid, candidate: cand, actor })); } catch (e) { setMsg({ error: (e as Error).message }); } })}>Controlled demo release</button></div>
     <p className="text-xs text-slate-500">Releases copy the verified artifact and its manifest into data/releases. Nothing is deployed to production. Local demo mode: approvals are by typed name, not authenticated RBAC.</p>
     {ev && <>
-      <div className="rp-containment" data-ready={ev.ready ? "yes" : "no"} data-testid="containment">
-        <div className={`text-lg font-semibold ${ev.ready ? "text-emerald-700" : "text-red-700"}`}>{ev.ready ? "READY for controlled release" : `BLOCKED by: ${ev.blocking.join(", ")}`}</div>
-        <div className="rp-gatebar mt-2 flex gap-1" aria-label="Gate states">{ev.gates.map((g: any) => <span key={g.gate} data-ev={g.status} title={`${g.gate}: ${g.status}`} className="flex-1 truncate rounded-sm border px-1 py-0.5 text-center font-mono text-[10px]">{g.gate.replace(/_/g, " ")}</span>)}</div></div>
+      <div className="rp-containment grid grid-cols-1 items-center gap-5 md:grid-cols-[210px_minmax(0,1fr)]" data-ready={ev.ready ? "yes" : "no"} data-testid="containment">
+        <ContainmentLock gates={ev.gates} ready={ev.ready} />
+        <div className="min-w-0">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--rp-muted)]">Containment gate · {ev.gates.length} checks · {ev.auth_mode ?? "local demo identity"}</div>
+          <div className={`rp-display mt-1 text-[20px] font-semibold ${ev.ready ? "text-emerald-700" : "text-red-700"}`}>{ev.ready ? "READY for controlled release" : `BLOCKED by: ${ev.blocking.join(", ")}`}</div>
+          <div className="rp-gatebar mt-3 flex flex-wrap gap-1" aria-label="Gate states">{ev.gates.map((g: any) => <span key={g.gate} data-ev={g.status} title={`${g.gate}: ${g.status}${g.required ? " (mandatory)" : ""}`} className="min-w-[96px] flex-1 truncate rounded-sm border px-1 py-0.5 text-center font-mono text-[10px]">{g.gate.replace(/_/g, " ")}</span>)}</div>
+          <div className="mt-2 flex flex-wrap gap-3 text-[11.5px] text-[var(--rp-muted)]">{([["pass", "passed"], ["fail", "failed"], ["stale", "stale"], ["missing", "missing"], ["waived", "waived"], ["not-applicable", "not applicable"]] as [string, string][]).map(([s, l]) =>
+            <span key={s} className="inline-flex items-center gap-1"><i className="rp-legend-dot" data-ev={s} />{l} {ev.gates.filter((g: any) => g.status === s).length}</span>)}
+            <span>· unsupported behaviour: <b>{ev.gates.find((g: any) => g.gate === "unsupported_behavior")?.status ?? "n/a"}</b></span>
+            <span>· unresolved defects: <b>{ev.gates.find((g: any) => g.gate === "unresolved_defects")?.status ?? "n/a"}</b></span></div>
+        </div></div>
       <table className="w-full text-xs"><thead className="text-left text-slate-500"><tr><th>Gate</th><th>Status</th><th>Required</th><th>Detail</th><th></th></tr></thead>
         <tbody>{ev.gates.map((g: any) => <tr key={g.gate} className="border-t align-top"><td className="font-mono">{g.gate}</td><td><span data-ev={g.status} className={`rounded px-2 ${STATUS[g.status]}`}>{g.status}</span></td><td>{g.required ? "yes" : "no"}{g.waivable ? " · waivable" : ""}</td><td>{g.detail}</td>
           <td>{g.waivable && ["fail", "missing", "stale"].includes(g.status) && <button className={btn2} disabled={!actor || reason.length < 10} onClick={() => run(async () => { if (!(await confirmAction(`Accept risk for gate ${g.gate}?`, `The gate will show as WAIVED (never verified), recorded as ${actor} (business-owner, self-declared). New evidence voids the waiver.`, { confirm: "Accept risk" }))) return; setEv(await api.post(`/api/projects/${p.id}/gates/waive`, { file_id: fid, candidate: cand, gate: g.gate, reason, approver: actor, role: "business-owner" })); })}>accept risk</button>}</td></tr>)}</tbody></table>
