@@ -7,7 +7,6 @@ project-scoped execution re-checks that the project's files are byte-identical (
 POSTs are rate limited per visitor and per client address; project counts are capped per visitor and globally.
 Local full-functionality mode (the default) is unaffected.
 """
-import hashlib
 import json
 import re
 import secrets
@@ -45,7 +44,8 @@ def allowlist() -> set[str]:
     """sha256 of every bundled sample file a public project may contain (sources, candidates, policies)."""
     global _allow
     if _allow is None:
-        _allow = {hashlib.sha256(p.read_bytes()).hexdigest()
+        from . import service  # same text hashing as stored project files (newline-normalised, so CRLF checkouts match)
+        _allow = {service.sha(p.read_text(encoding="utf-8"))
                   for d in ("wholesale", "payroll", "inventory") for p in (config.SAMPLES_DIR / d).iterdir() if p.is_file()}
     return _allow
 

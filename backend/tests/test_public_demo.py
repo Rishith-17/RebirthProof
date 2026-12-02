@@ -86,3 +86,20 @@ def test_jobs_are_visitor_scoped(pub):
     demo(a)
     assert a.get("/api/jobs/1").status_code == 404
     assert a.post("/api/jobs/1/cancel").status_code == 404
+
+
+def test_allowlist_matches_crlf_checkouts(pub, monkeypatch, tmp_path):
+    """Regression (clean-clone check): Windows checkouts with CRLF samples must still be recognised as trusted."""
+    import shutil
+    src = tmp_path / "samples"
+    for d in ("wholesale", "payroll", "inventory"):
+        shutil.copytree(config.SAMPLES_DIR / d, src / d)
+        for f in (src / d).iterdir():
+            f.write_bytes(f.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    monkeypatch.setattr(config, "SAMPLES_DIR", src)
+    monkeypatch.setattr(public, "_allow", None)
+    a = TestClient(app)
+    pid = demo(a)
+    fid = next(f["id"] for f in a.get(f"/api/projects/{pid}").json()["files"] if f["language"] == "cobol")
+    assert a.post(f"/api/projects/{pid}/convert", json={"file_id": fid, "target": "python"}).status_code == 200
+    monkeypatch.setattr(public, "_allow", None)
