@@ -1,6 +1,21 @@
 # RebirthProof: project status
 
-**Phase 5.2 (Project Lazarus) is complete, on top of Phases 5 and 5.1. All three changed only the frontend.** The Phase 5.2 results section below records the Playwright runs.
+**Phase 6 (final competition release) is complete. Release v1.0.0-kiroween; see [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md).**
+- **Backend:** 144/144 passed in 26 min 10 s (the 125 baseline tests plus 19 public-demo tests). After the CRLF fix, the public-demo tests were re-run: 20/20.
+- **Playwright:** 13/13 passed in 6.7 min against the final build.
+- **Clean-clone install and public-mode smoke test:** passed after two fixes, a missing `networkx` requirement and CRLF allowlist hashing.
+
+## Phase 6: release
+- **Public-demo mode** (`RP_PUBLIC_DEMO=1`, `backend/app/public.py`, [docs/DEPLOY.md](docs/DEPLOY.md)):
+  - per-visitor isolation;
+  - bundled samples only, checked against a sha256 allowlist;
+  - uploads, repairs, approvals, waivers, releases, rollback, benchmarks and AI refused;
+  - rate limits and caps.
+
+  It is not deployed. `site/index.html` is a static page of recorded evidence.
+- **Benchmark:** `scripts/benchmark_report.py` writes `docs/benchmark.json`, summarised in [docs/BENCHMARK.md](docs/BENCHMARK.md). It was measured on a fresh data dir in about 14 min.
+- **Live AI:** not verified. No `RP_BEDROCK_MODEL_ID` is set and the AWS session is expired. Deterministic mode is kept, and the AI code paths are covered by fake-model tests only.
+- **Documentation:** README, [KIRO_USAGE.md](KIRO_USAGE.md), LICENSE (MIT), `.env.example`, and `submissions/` (DEVPOST, DEMO_SCRIPT, STARTUP, BLOG, SUBMISSION_CHECKLIST).
 
 ## Phase 5.2: Project Lazarus
 Spec: [.kiro/specs/phase5-2-project-lazarus](.kiro/specs/phase5-2-project-lazarus/spec.md). Design rules: [.kiro/steering/design-system.md](.kiro/steering/design-system.md).
