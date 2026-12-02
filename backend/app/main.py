@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import (adaptive, agent, ai, apigen, ask, config, datamig, enterprise, formal, ghost, guardian, history, hunt,
-               impact, jobs, knowledge, mutation, passport, planner, policy, policymgr, public, repair, sandbox, security, service,
+               impact, jobs, knowledge, lazarus, mutation, passport, planner, policy, policymgr, public, repair, sandbox, security, service,
                targets, timemachine)
 from .cobol.lexer import UnsupportedSyntax
 from .targets.recommend import recommend
@@ -748,6 +748,52 @@ def ai_explain(pid: str, body: FileRef):
         return ai.explain_rules(f["sha256"], service.list_rules(pid, body.file_id))
     except ai.AIUnavailable as e:
         raise HTTPException(503, str(e))
+
+
+# ---- Phase 7: Lazarus Intelligence (live Bedrock agents over the deterministic tools) -----------------------
+class LazarusReq(BaseModel):
+    objective: str = Field(min_length=3, max_length=2000)
+    mode: str = Field("quick", pattern=r"^(quick|deep)$")
+
+
+class LazarusAnswer(BaseModel):
+    answer: str = Field(min_length=1, max_length=2000)
+
+
+@app.get("/api/lazarus/status")
+def lazarus_status():
+    return lazarus.status()
+
+
+@app.post("/api/projects/{pid}/lazarus")
+def lazarus_start(pid: str, body: LazarusReq):
+    return lazarus.start(_pid(pid), body.objective, body.mode)
+
+
+@app.get("/api/projects/{pid}/lazarus")
+def lazarus_list(pid: str):
+    return lazarus.list_investigations(_pid(pid))
+
+
+@app.get("/api/projects/{pid}/lazarus/{iid}")
+def lazarus_get(pid: str, iid: int):
+    return lazarus.get(_pid(pid), iid)
+
+
+@app.post("/api/projects/{pid}/lazarus/{iid}/answer")
+def lazarus_answer(pid: str, iid: int, body: LazarusAnswer):
+    return lazarus.answer(_pid(pid), iid, body.answer)
+
+
+@app.post("/api/projects/{pid}/lazarus/{iid}/cancel")
+def lazarus_cancel(pid: str, iid: int):
+    return lazarus.cancel(_pid(pid), iid)
+
+
+@app.get("/api/projects/{pid}/lazarus/{iid}/dossier")
+def lazarus_dossier(pid: str, iid: int):
+    return PlainTextResponse(lazarus.dossier_md(_pid(pid), iid), media_type="text/markdown",
+                             headers={"Content-Disposition": f'attachment; filename="lazarus-{iid}.md"'})
 
 
 if config.FRONTEND_DIST.exists():

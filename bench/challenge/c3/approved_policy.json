@@ -1,0 +1,26 @@
+{
+  "policy_id": "SALES-COMM-2026-07",
+  "title": "Approved sales commission policy (synthetic, written independently of the legacy code)",
+  "approved_by": "Sales operations business owner (synthetic)",
+  "notes": "Names refer to input fields and KEY=VALUE outputs with '-' replaced by '_'.",
+  "assertions": [
+    {
+      "id": "COMM-BASE-1",
+      "statement": "Every accepted sale earns a base commission of 5% of the sale amount.",
+      "when": "STATUS == 'OK'",
+      "expect": "BASE_COMMISSION == round2(IN_AMOUNT * 0.05)"
+    },
+    {
+      "id": "COMM-SOUTH-1",
+      "statement": "Southern-region sales of 10000.00 or more earn an additional 1% of the sale amount.",
+      "when": "STATUS == 'OK' and IN_REGION == 'S' and IN_AMOUNT >= 10000",
+      "expect": "REGION_BONUS == round2(IN_AMOUNT * 0.01)"
+    },
+    {
+      "id": "COMM-NEW-1",
+      "statement": "Sales to new customers earn a 30.00 onboarding bonus.",
+      "when": "STATUS == 'OK' and IN_NEW_CUST == 'Y'",
+      "expect": "NEW_CUSTOMER_BONUS == 30"
+    }
+  ]
+}

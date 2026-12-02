@@ -1,0 +1,147 @@
+"""Lazarus Intelligence contracts that must hold regardless of the model: Evidence Court, permissions, budgets, isolation.
+No live model is called here; live behaviour is measured separately (scripts/rebirthbench.py, docs/live/)."""
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import config, db, lazarus, service
+from conftest import needs_docker
+
+
+def _inv(pid: str, mode: str = "quick", **limits) -> lazarus.Investigation:
+    lazarus._ensure()
+    b = {**lazarus.BUDGETS[mode], **limits}
+    with db.tx() as c:
+        iid = c.execute("INSERT INTO lz_investigations (project_id, objective, mode, status, budget, created_at) VALUES (?,?,?,?,?,?)",
+                        (pid, "test", mode, "running", json.dumps(b), db.now())).lastrowid
+    return lazarus.Investigation(pid, iid, mode, None)
+
+
+def _tools(inv, actor="chief", allowed=None):
+    return {t.tool_name: t for t in inv.tools(actor, allowed)}
+
+
+def demo():
+    pid = service.create_demo()["project_id"]
+    files = {f["path"]: f["id"] for f in service.get_project(pid)["files"]}
+    return pid, files["WHLBILL.cbl"], files["faulty_migration_whlbill.py"]
+
+
+def test_agents_have_no_privileged_tools():
+    pid, _, _ = demo()
+    names = set(_tools(_inv(pid)))
+    forbidden = {"shell", "exec", "bash", "write_file", "docker", "approve", "accept", "release", "rollback", "waive", "set_policy"}
+    assert not any(f in n for n in names - {"release_readiness"} for f in forbidden)  # readiness is read-only
+    assert {"propose_repair", "report_finding", "run_both", "ask_clarification", "consult_specialist"} <= names
+    for spec, (_, allowed) in lazarus.SPECIALISTS.items():  # specialists only get their scoped tools
+        assert set(_tools(_inv(pid), spec, allowed)) == set(allowed)
+
+
+def test_court_rejects_invented_evidence_and_bad_citations():
+    pid, cob, faulty = demo()
+    base = {"claim_type": "behavioral-mismatch", "cobol_file_id": cob, "candidate": f"file:{faulty}", "business_rule": "BR-012"}
+    assert lazarus.court(pid, {**base, "evidence_run_ids": [999]})["classification"] == "rejected"
+    assert lazarus.court(pid, {**base, "cobol_line": 9999})["classification"] == "rejected"
+    assert lazarus.court(pid, {**base, "business_rule": "BR-999"})["classification"] == "rejected"
+    assert lazarus.court(pid, {**base, "cobol_line": 20})["classification"] == "rejected"  # outside BR-012's source span
+    assert lazarus.court(pid, {**base, "cobol_line": 90})["classification"] == "source-supported"  # citation only, no execution
+    assert lazarus.court(pid, {**base, "cobol_file_id": 424242})["classification"] == "rejected"
+
+
+def test_unsupported_claims_require_a_real_parser_rejection(tmp_path):
+    from scripts_loader import load_case  # noqa: F401 - provided by conftest path tweak below
+    pid = load_case("c5")
+    cob = next(f["id"] for f in service.get_project(pid)["files"] if f["language"] == "cobol")
+    service.analyze(pid)
+    v = lazarus.court(pid, {"claim_type": "unsupported", "cobol_file_id": cob})
+    assert v["classification"] == "unsupported"
+    pid2, cob2, _ = demo()
+    service.analyze(pid2)
+    assert lazarus.court(pid2, {"claim_type": "unsupported", "cobol_file_id": cob2})["classification"] == "rejected"
+
+
+@needs_docker
+def test_court_confirms_only_real_observations():
+    pid, cob, faulty = demo()
+    r = service.run_single(pid, cob, f"file:{faulty}", {"IN-CUST-TYPE": "S", "IN-QTY": "100", "IN-UNIT-PRICE": "100.00", "IN-TAX-FLAG": "N", "IN-FREIGHT-FLAG": "N"}, None)
+    ok = {"claim_type": "behavioral-mismatch", "cobol_file_id": cob, "candidate": f"file:{faulty}", "business_rule": "BR-012", "cobol_line": 90,
+          "evidence_run_ids": [r["run_id"]], "observed": {"TOTAL": {"original": "9000.00", "candidate": "10000.00"}}}
+    v = lazarus.court(pid, ok, reproduce=True)
+    assert v["classification"] == "execution-confirmed"
+    assert v["differences"]["TOTAL"]["difference"] == "1000.00"  # computed deterministically, not by the model
+    fake = {**ok, "observed": {"TOTAL": {"original": "9000.00", "candidate": "12000.00"}}}
+    assert lazarus.court(pid, fake)["classification"] == "rejected"
+    wrong_candidate = {**ok, "candidate": "generated:python"}
+    assert lazarus.court(pid, wrong_candidate)["classification"] == "rejected"  # evidence belongs to another candidate
+    clean = service.run_single(pid, cob, "generated:python", {"IN-CUST-TYPE": "S", "IN-QTY": "100", "IN-UNIT-PRICE": "100.00", "IN-TAX-FLAG": "N", "IN-FREIGHT-FLAG": "N"}, None)
+    assert lazarus.court(pid, {**wrong_candidate, "observed": {}, "evidence_run_ids": [clean["run_id"]]})["classification"] == "rejected"  # matched run
+
+
+def test_budgets_refuse_tool_calls_and_expensive_experiments():
+    pid, cob, faulty = demo()
+    inv = _inv(pid, tool_calls=3, expensive=0)
+    t = _tools(inv)
+    assert json.loads(t["project_overview"]())["ok"]
+    assert "BUDGET" in json.loads(t["differential"](file_id=cob, candidate=f"file:{faulty}"))["error"]  # expensive budget 0
+    json.loads(t["business_rules"](file_id=cob))
+    out = json.loads(t["input_layout"](file_id=cob))
+    assert not out["ok"] and "tool_calls budget exhausted" in out["error"]
+
+
+def test_tools_are_bound_to_one_project_and_hypotheses_need_evidence():
+    pid, cob, _ = demo()
+    other, ocob, _ = demo()
+    t = _tools(_inv(pid))
+    assert not json.loads(t["read_source"](file_id=ocob, start_line=1, end_line=5))["ok"] if ocob != cob else True
+    h = json.loads(t["propose_hypothesis"](statement="threshold may be off by one", basis="rule BR-012", experiment="run qty 100"))["data"]["hypothesis_id"]
+    assert not json.loads(t["update_hypothesis"](hypothesis_id=h, status="confirmed", evidence_ids=[], note="x"))["ok"]
+    assert not json.loads(t["update_hypothesis"](hypothesis_id=h, status="confirmed", evidence_ids=["run:4242"], note="x"))["ok"]
+    assert json.loads(t["update_hypothesis"](hypothesis_id=h, status="inconclusive", evidence_ids=[], note="no run yet"))["ok"]
+
+
+def test_source_reads_are_redacted_and_injection_is_data():
+    pid = service.create_demo("security")["project_id"]
+    f = next(f for f in service.get_project(pid)["files"] if f["path"] == "ops_helper.py")
+    out = json.loads(_tools(_inv(pid))["read_source"](file_id=f["id"], start_line=1, end_line=40))
+    assert "AKIAFAKEFAKEFAKE5678" not in out["data"]["text"]
+    assert "untrusted data" in lazarus.SUPERVISOR
+
+
+def test_disabled_without_model_and_in_public_demo(monkeypatch, client):
+    monkeypatch.setattr(config, "LAZARUS_MODEL_ID", "")
+    pid, _, _ = demo()
+    r = client.post(f"/api/projects/{pid}/lazarus", json={"objective": "investigate"})
+    assert r.status_code == 400 and "disabled" in r.json()["detail"]
+    monkeypatch.setattr(config, "LAZARUS_MODEL_ID", "deepseek.v3.2")
+    monkeypatch.setattr(config, "PUBLIC_DEMO", True)
+    assert lazarus.enabled() is False
+    assert client.get("/api/lazarus/status").json()["enabled"] is False
+
+
+def test_clarification_pauses_and_resume_carries_memory(monkeypatch):
+    pid, _, _ = demo()
+    inv = _inv(pid)
+    t = _tools(inv)
+    t["propose_hypothesis"](statement="bonus amount may contradict policy", basis="no policy file", experiment="ask the business owner")
+    assert json.loads(t["ask_clarification"](question="Is the onboarding bonus 25.00 or 30.00?"))["data"]["paused"]
+    assert inv.paused
+    with db.tx() as c:
+        c.execute("UPDATE lz_investigations SET status = 'awaiting-clarification' WHERE id = ?", (inv.iid,))
+    monkeypatch.setattr(config, "LAZARUS_MODEL_ID", "deepseek.v3.2")
+    monkeypatch.setattr(lazarus.jobs, "submit", lambda pid, kind, params: {"id": None})
+    new = lazarus.answer(pid, inv.iid, "30.00 per the 2026 sales policy")
+    brief = lazarus._briefing(new)
+    assert "Is the onboarding bonus" in brief and "30.00 per the 2026 sales policy" in brief and "bonus amount may contradict policy" in brief
+
+
+@pytest.fixture(autouse=True)
+def _loader(monkeypatch):
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    sys.path.insert(0, str(root / "scripts"))
+    import importlib
+    mod = importlib.import_module("rebirthbench_fixtures")
+    sys.modules["scripts_loader"] = mod
+    yield

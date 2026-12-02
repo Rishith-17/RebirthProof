@@ -38,3 +38,9 @@ PUBLIC_RATE_PER_MIN = int(os.environ.get("RP_PUBLIC_RATE_PER_MIN", 30))  # write
 PUBLIC_MAX_PROJECTS_PER_VISITOR = int(os.environ.get("RP_PUBLIC_MAX_PROJECTS_PER_VISITOR", 3))
 PUBLIC_MAX_PROJECTS_TOTAL = int(os.environ.get("RP_PUBLIC_MAX_PROJECTS_TOTAL", 300))
 PUBLIC_SECURE_COOKIE = os.environ.get("RP_PUBLIC_SECURE_COOKIE", "1") == "1"  # set 0 only for plain-http local testing
+# Lazarus Intelligence (Phase 7): live Bedrock model for the investigation agents. Empty = disabled (deterministic product only).
+LAZARUS_MODEL_ID = os.environ.get("RP_LAZARUS_MODEL_ID", "")
+LAZARUS_FALLBACK_MODEL_ID = os.environ.get("RP_LAZARUS_FALLBACK_MODEL_ID", "")
+LAZARUS_REGION = os.environ.get("RP_LAZARUS_REGION", os.environ.get("AWS_REGION", "ap-south-1"))
+# On-demand prices per 1K tokens (USD), AWS Price List API, ap-south-1, retrieved 2026-12-02. Used only for cost estimates.
+LAZARUS_PRICES = {"deepseek.v3.2": {"input": 0.00074, "output": 0.00222}}

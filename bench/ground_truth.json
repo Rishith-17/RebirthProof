@@ -1,0 +1,18 @@
+{
+  "_note": "Lazarus Challenge ground truth. NEVER loaded into a project, prompt, tool description or index. Used only by scripts/rebirthbench.py to score findings after an investigation finishes.",
+  "cases": {
+    "c1": {"title": "Shipping charge (Python candidate)", "candidate": "shipchg_migrated.py", "supported": true,
+           "defects": [{"id": "c1-threshold", "kind": "migration-threshold", "cobol_line": 69, "candidate_line": 31,
+                        "keys": ["DISCOUNT", "CHARGE"], "match_terms": ["250"]}]},
+    "c2": {"title": "Monthly interest accrual (Java candidate)", "candidate": "AccrualMigrated.java", "supported": true,
+           "defects": [{"id": "c2-rounding", "kind": "numerical-precision", "cobol_line": 55, "candidate_line": 35,
+                        "keys": ["MONTHLY"], "match_terms": ["round", "trunc", "DOWN", "HALF_UP"]}]},
+    "c3": {"title": "Sales commission with an approved policy (Python candidate)", "candidate": "commission_migrated.py", "supported": true,
+           "defects": [{"id": "c3-missing-bonus", "kind": "missing-business-logic", "cobol_line": 52, "candidate_line": 27,
+                        "keys": ["REGION-BONUS", "COMMISSION"], "match_terms": ["region", "south", "1%", "0.01"]},
+                       {"id": "c3-inherited-bonus", "kind": "inherited-policy-violation", "cobol_line": 56, "candidate_line": 28,
+                        "keys": ["NEW-CUSTOMER-BONUS"], "match_terms": ["25", "30", "onboarding", "new"]}]},
+    "c4": {"title": "Late payment fee (clean Python candidate)", "candidate": "latefee_migrated.py", "supported": true, "defects": []},
+    "c5": {"title": "Ledger report using file I/O (unsupported program)", "candidate": "ledgrpt_migrated.py", "supported": false, "defects": []}
+  }
+}

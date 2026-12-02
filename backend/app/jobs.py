@@ -110,7 +110,7 @@ def _run(ctx: JobCtx, pid: str, kind: str, params: dict):
         c.execute("UPDATE jobs SET status = 'running', started_at = ? WHERE id = ?", (db.now(), ctx.id))
     try:
         ctx.check()
-        result = {"quick": quick, "full": full, "replay": replay_job}[kind](ctx, pid, params)
+        result = RUNNERS[kind](ctx, pid, params)
         status, err = "succeeded", None
     except Cancelled as e:
         result, status, err = None, "cancelled", str(e)
@@ -234,3 +234,6 @@ def replay_job(ctx: JobCtx, pid: str, p: dict) -> dict:
                            p.get("opening_dataset_id"), progress=lambda fr, msg: ctx.progress(fr, msg))
     ctx.progress(1.0, "replay done", {"step": "replay", "ms": 0})
     return {"mode": "replay", "replay_id": r["replay_id"], "cached": r["cached"], "summary": r["summary"]}
+
+
+RUNNERS = {"quick": quick, "full": full, "replay": replay_job}  # other modules register extra job kinds (e.g. lazarus)
