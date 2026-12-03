@@ -115,7 +115,7 @@ except Exception as e:  # noqa: BLE001 - record the failure honestly
     err, text, usage, cycles = f"{type(e).__name__}: {e}", "", {}, None
 out = {"model_id": MODEL, "region": model.config.get("region_name") if hasattr(model, "config") else None, "latency_s": round(time.perf_counter() - T0, 1),
        "usage": usage, "cycles": cycles, "tool_calls": CALLS, "answer": text, "error": err,
-       "note": "Live Bedrock call via Strands. Tools ran real GnuCOBOL/Python executions; run ids are in RP_DATA_DIR=" + os.environ["RP_DATA_DIR"]}
+       "note": "Live Bedrock call via Strands. Tools ran real GnuCOBOL/Python executions; run ids refer to a temporary local data directory"}
 d = ROOT / "docs" / "live"
 d.mkdir(parents=True, exist_ok=True)
 (d / f"p0-{MODEL.replace(':', '_')}.json").write_text(json.dumps(out, indent=1), encoding="utf-8")

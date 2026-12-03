@@ -7,5 +7,5 @@
  "tool_calls": [],
  "answer": "",
  "error": "AccessDeniedException: An error occurred (AccessDeniedException) when calling the ConverseStream operation: zai.glm-5.3 is not available for this account. You can explore other available models on Amazon Bedrock. For additional access options, contact AWS Sales at https://aws.amazon.com/contact-us/sales-support/",
- "note": "Live Bedrock call via Strands. Tools ran real GnuCOBOL/Python executions; run ids are in RP_DATA_DIR=C:\\Users\\rishi\\AppData\\Local\\Temp\\rp-p0-8csecucv"
+ "note": "Live Bedrock call via Strands. Tools ran real GnuCOBOL/Python executions; run ids are in RP_DATA_DIR=<temporary local directory>"
 }
