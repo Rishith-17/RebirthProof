@@ -1,5 +1,13 @@
 # RebirthProof: project status
 
+**Phase 7 (Lazarus Intelligence) is implemented on branch `lazarus-intelligence` and not merged.** `master` and `v1.0.0-kiroween` are unchanged.
+- **What it is:** a live Bedrock agent (`deepseek.v3.2`; GLM 5.3 returned AccessDenied for this account) over the deterministic tools.
+  - A Chief Investigator with seven on-demand specialists.
+  - A hypothesis engine and a deterministic Evidence Court.
+  - Budgets, clarification and resume, and a UI workspace.
+- **Measured:** RebirthBench, 8 blind case-runs. Lazarus 6/7 defects found with 2 false positives; deterministic 5/7 with 4; LLM-only 3/7 with 19. Estimated cost $2.99. See [docs/REBIRTHBENCH.md](docs/REBIRTHBENCH.md) and [docs/AGENTS.md](docs/AGENTS.md).
+- **Merge blocker:** the cancellation fix still needs a live re-check, and the AWS session has expired (`LoginRefreshRequired`).
+
 **Phase 6 (final competition release) is complete. Release v1.0.0-kiroween; see [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md).**
 - **Backend:** 144/144 passed in 26 min 10 s (the 125 baseline tests plus 19 public-demo tests). After the CRLF fix, the public-demo tests were re-run: 20/20.
 - **Playwright:** 13/13 passed in 6.7 min against the final build.

@@ -26,6 +26,6 @@ export default defineConfig({
     url: `http://127.0.0.1:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 60_000,
-    env: { RP_DATA_DIR: process.env.RP_E2E_DATA_DIR },
+    env: { RP_DATA_DIR: process.env.RP_E2E_DATA_DIR!, RP_LAZARUS_MODEL_ID: "", RP_PUBLIC_DEMO: "" }, // never a live model in e2e
   },
 });

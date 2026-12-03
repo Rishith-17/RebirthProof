@@ -54,7 +54,16 @@ These rules shaped concrete decisions. Examples:
 - **UI regression (Phase 5.1).** The Playwright property "intro is skippable" exposed a real bug: the Enter key that opened the intro from the palette also closed it.
 - **Release review (Phase 6).** Phase 6 required a restricted public-demo mode, and building it surfaced gaps: visitor isolation, a hash allowlist, refused administrative actions and rate limits did not exist yet. They are now enforced server-side and covered by `test_public_demo.py`.
 
+## Phase 7 (branch `lazarus-intelligence`)
+
+- **Spec:** `.kiro/specs/phase7-lazarus-intelligence/` contains EARS requirements and correctness properties P1–P8 for evidence validation, citations, unsupported states, permissions, budgets, isolation, clarification and deterministic money.
+- **Steering:** `agent-contracts.md` (file match on `backend/app/lazarus.py`). It states that the court decides and the model proposes, lists the forbidden tool kinds, requires defect-free prompts, and routes every tool through the budgeted wrapper.
+- **Hooks:** the targeted-test map now routes `lazarus.py`, `jobs.py`, `public.py`, `bench/` and the fixture loader to `test_lazarus.py`, so agent-tool and evidence-contract regressions run on save.
+- **Defects found and fixed in this phase**, each with a regression test:
+  - Running live RebirthBench and acceptance sessions exposed four agent-layer defects: rule citations with condition text were rejected; inherited defects could not be confirmed because the court only looked at diffs; the court checked a nonexistent parser field for unsupported programs; and cancellation was reported as `failed`.
+  - The Phase 7 Playwright run caught a fifth defect: the e2e server inherited a live-model environment variable.
+
 ## Not used
 
 - No autonomous agent framework was used to write the product.
-- Bedrock and Strands support is optional application code (`backend/app/ai.py`, `agent.py`). It was exercised with fake-model unit tests only, because no model ID was configured and the AWS session was expired. See `FINAL_RELEASE_REPORT.md`.
+- In Phase 6, Bedrock support (`backend/app/ai.py`, `agent.py`) was exercised with fake-model unit tests only. In Phase 7, Lazarus Intelligence was run live on Bedrock (`deepseek.v3.2`); live results are in `docs/live/` and are never asserted from fake models.

@@ -167,3 +167,18 @@ def test_inherited_defect_observation_is_accepted_when_both_sides_agree():
     assert v["classification"] == "execution-confirmed" and v["policy_classification"] != "compliant", v
     bad = {**f, "observed": {"OVERTIME_PAY": {"original": "999.99", "candidate": "999.99"}}}
     assert lazarus.court(pid, bad)["classification"] == "rejected"
+
+
+def test_cancellation_is_reported_as_cancelled_even_when_wrapped(monkeypatch):
+    """Regression found in the live session: Strands wraps the job's Cancelled in EventLoopException."""
+    pid, _, _ = demo()
+    inv = _inv(pid)
+    ctx = lazarus.jobs.JobCtx(0, 60)
+    ctx.cancel_reason = "cancelled by user"
+
+    def boom(self, briefing):
+        raise RuntimeError("EventLoopException: cancelled by user")
+    monkeypatch.setattr(lazarus.Investigation, "supervise", boom)
+    with pytest.raises(lazarus.jobs.Cancelled):
+        lazarus.run_job(ctx, pid, {"investigation_id": inv.iid})
+    assert lazarus.get(pid, inv.iid)["status"] == "cancelled"

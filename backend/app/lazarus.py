@@ -815,6 +815,9 @@ def run_job(ctx: jobs.JobCtx, pid: str, params: dict) -> dict:
         status = "cancelled"
         raise
     except Exception as e:  # noqa: BLE001 - recorded honestly
+        if ctx is not None and ctx.cancel_reason:  # Strands wraps our Cancelled in its own EventLoopException
+            status, summary = "cancelled", ctx.cancel_reason
+            raise jobs.Cancelled(ctx.cancel_reason) from e
         status, summary = "failed", f"{type(e).__name__}: {str(e)[:800]}"
     finally:
         with db.tx() as c:

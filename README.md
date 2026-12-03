@@ -130,6 +130,21 @@ PASS means integrity and reproducibility only. It is not a correctness certifica
 
   A public instance is **not deployed**. `site/index.html` is a static page of recorded evidence only.
 
+## Lazarus Intelligence (branch `lazarus-intelligence`)
+
+![Lazarus Intelligence](docs/screenshots/10-lazarus-intelligence-1440.png)
+
+Give one objective, and a live Bedrock model plans and runs the investigation:
+- A Chief Investigator delegates to on-demand specialists. They record hypotheses and run real experiments: GnuCOBOL vs candidate executions, differential, hunt, Z3, mutation and the policy engine.
+- Findings are proposed to a **deterministic Evidence Court**. Only real artifacts can make a finding `execution-confirmed` or `formally-established`; agreement between models never counts as evidence.
+- On a small blind benchmark (8 case-runs) it found 6 of 7 seeded defects with 2 false positives. Reading source with the same model found 3 of 7, with 19 false positives.
+
+See [docs/AGENTS.md](docs/AGENTS.md) and [docs/REBIRTHBENCH.md](docs/REBIRTHBENCH.md). To enable it:
+
+```powershell
+$env:AWS_PROFILE="default"; $env:RP_LAZARUS_MODEL_ID="deepseek.v3.2"; $env:RP_LAZARUS_REGION="ap-south-1"
+```
+
 ## Optional AI
 
 Bedrock assistance (rule explanations, grounded answers, repair suggestions and a tool-using investigator) is optional and advisory. Its output is schema-validated, cached and never merged into generated code. With no `RP_BEDROCK_MODEL_ID`, the app runs fully deterministically. Live AI has not been verified in this release; see [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md).

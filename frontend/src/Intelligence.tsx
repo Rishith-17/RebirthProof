@@ -80,6 +80,13 @@ export default function Intelligence() {
             <textarea className="mt-2 h-16 w-full rounded border px-2 py-1 text-[13px]" aria-label="Your answer" value={answer} onChange={(e) => setAnswer(e.target.value)} />
             <Button className="mt-2" variant="primary" disabled={!answer.trim()} onClick={resume}>Answer and resume</Button></div>}
 
+          {inv.question && inv.status !== "awaiting-clarification" && <div className="rounded-lg border border-[var(--rp-border)] bg-[var(--rp-surface)] p-3 text-[13px]" data-testid="lz-clarified">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--rp-muted)]">Clarification asked by the agent</div>
+            <div className="mt-1">{inv.question}</div>
+            {list?.some((x) => x.parent_id === inv.id) && <button className="mt-1 text-xs text-[var(--rp-accent-text)] hover:underline" onClick={() => setSel(list!.find((x) => x.parent_id === inv.id)!.id)}>
+              Answered; continued in investigation #{list!.find((x) => x.parent_id === inv.id)!.id}</button>}</div>}
+          {inv.answer && <div className="rounded-lg border border-[var(--rp-border)] bg-[var(--rp-surface)] p-3 text-[13px]"><span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--rp-muted)]">Resumed with the user's answer · </span>{inv.answer}</div>}
+
           <div className="grid grid-cols-1 gap-3 2xl:grid-cols-[minmax(0,1fr)_380px]">
             <Panel title="Findings" subtitle="State set by the Evidence Court from real artifacts. Model agreement is never evidence." dense>
               {inv.findings.length === 0 ? <div className="p-2 text-xs text-[var(--rp-muted)]">{LIVE.includes(inv.status) ? "No findings reported yet." : "No findings were reported."}</div>

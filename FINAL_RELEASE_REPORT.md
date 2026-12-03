@@ -1,5 +1,18 @@
 # RebirthProof v1.0.0-kiroween: final release report
 
+## Phase 7 addendum: Lazarus Intelligence (branch `lazarus-intelligence`, not merged)
+
+| Item | Result |
+|---|---|
+| Model | `global.zai.glm-5.3` gave AccessDenied ("not available for this account"). Fell back to `deepseek.v3.2`, ap-south-1, on-demand at $0.00074 per 1K input and $0.00222 per 1K output tokens. |
+| P0 live tool calling | Passed: 13 cycles, 10 real tool calls, 79.7k tokens, 162 s. Found the seeded boundary defect in both migrations (`docs/live/p0-deepseek.v3.2.json`). |
+| RebirthBench (8 blind case-runs) | Lazarus 6/7 defects found, 2 FP (precision 0.75). Deterministic 5/7, 4 FP. LLM-only 3/7, 19 FP. Lazarus estimated $2.99 (`docs/REBIRTHBENCH.md`). |
+| Live acceptance | Billing deep run: both defects execution-confirmed after the auditor's challenge, $0.81. Payroll: migration defect and inherited policy violation separated. Test strength: mutation, hunt and Z3 chosen by the agent. Clarification and resume worked. |
+| Backend suite | **156/156 passed** in 30 min 9 s: 144 from Phase 6, plus 1 CRLF regression and 11 Lazarus contract tests. |
+| Playwright | First full run 13/14: e2e `09` failed because the test server inherited a live-model environment variable. The config was fixed and `09` re-run: passed. The other 13 specs passed in that full run. |
+| Not verified live | Cancellation after the fix: the AWS session expired (`LoginRefreshRequired`). It is covered by a regression test. Because of this, the branch is not merged. |
+| Security | No shell, filesystem, Docker or approval tools for agents. Secrets redacted. Disabled in the public demo and when no model is configured. Budgets enforced in code. Repairs are proposed only. |
+
 Date: 2026-12-02. Release commit: see tag `v1.0.0-kiroween`. Phase 6 froze features. Its only code changes are the public-demo restrictions and two defects found by the clean-clone check.
 
 ## Test results (actual)

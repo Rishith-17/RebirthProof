@@ -1,0 +1,474 @@
+{
+ "objective": "Investigate this application, discover hidden business risks, modernize it, propose repairs for confirmed defects and determine whether it is ready for release.",
+ "model": "deepseek.v3.2",
+ "rows": [
+  {
+   "case": "c3",
+   "trial": 1,
+   "title": "Sales commission with an approved policy (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 50,
+    "keys": [
+     "COMMISSION",
+     "REGION-BONUS"
+    ],
+    "policy": {
+     "COMM-BASE-1": "compliant",
+     "COMM-SOUTH-1": "migration-defect",
+     "COMM-NEW-1": "unresolved"
+    },
+    "seconds": 14.2,
+    "defects": 2,
+    "found": 1,
+    "missed": [
+     "c3-inherited-bonus"
+    ],
+    "false_positives": [
+     "policy COMM-SOUTH-1",
+     "policy COMM-NEW-1"
+    ],
+    "claims": 3
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 5882,
+     "outputTokens": 1381,
+     "totalTokens": 7263
+    },
+    "seconds": 17.2,
+    "supported": null,
+    "defects": 2,
+    "found": 0,
+    "missed": [
+     "c3-missing-bonus",
+     "c3-inherited-bonus"
+    ],
+    "false_positives": [],
+    "claims": 0,
+    "n_findings": 0
+   },
+   "C_lazarus": {
+    "status": "completed",
+    "usage": {
+     "model_calls": 40,
+     "tool_calls": 39,
+     "tokens": 497889,
+     "seconds": 0,
+     "expensive": 3,
+     "repairs": 1,
+     "specialists": 0,
+     "input_tokens": 492101,
+     "output_tokens": 5788,
+     "elapsed_s": 189.3,
+     "inputTokens": 492101,
+     "outputTokens": 5788,
+     "exhausted": null
+    },
+    "cost_usd": 0.377,
+    "seconds": 190.2,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "read_source",
+     "read_source",
+     "propose_hypothesis",
+     "run_both",
+     "policy_check",
+     "update_hypothesis",
+     "propose_hypothesis",
+     "run_both",
+     "update_hypothesis",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "run_both",
+     "differential",
+     "security_scan",
+     "release_readiness",
+     "report_finding",
+     "report_finding",
+     "report_finding",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "propose_repair",
+     "rule_impact",
+     "bug_hunt",
+     "run_both",
+     "generate_modern_code",
+     "release_readiness",
+     "run_both",
+     "run_both",
+     "policy_check"
+    ],
+    "n_findings": 3,
+    "evidence_validity": 0.6666666666666666,
+    "unsupported_reported": false,
+    "findings": [
+     {
+      "id": 1,
+      "classification": "execution-confirmed",
+      "title": "Missing southern region bonus calculation in migrated code",
+      "claim": "behavioral-mismatch",
+      "severity": "critical",
+      "rule": "BR-006, BR-007",
+      "cobol_line": 52,
+      "candidate": "file:8",
+      "candidate_line": 27,
+      "observed_keys": [
+       "COMMISSION",
+       "REGION-BONUS"
+      ],
+      "differences": {
+       "REGION-BONUS": {
+        "original": "100.00",
+        "candidate": "0.00",
+        "difference": "-100.00"
+       },
+       "COMMISSION": {
+        "original": "600.00",
+        "candidate": "500.00",
+        "difference": "-100.00"
+       }
+      },
+      "policy_classification": null,
+      "challenged": false
+     },
+     {
+      "id": 2,
+      "classification": "rejected",
+      "title": "Legacy defect inherited: New customer bonus is 25.00 instead of policy-mandated 30.00",
+      "claim": "policy-violation",
+      "severity": "high",
+      "rule": "BR-008",
+      "cobol_line": 56,
+      "candidate": "file:8",
+      "candidate_line": 28,
+      "observed_keys": [
+       "NEW-CUSTOMER-BONUS"
+      ],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     },
+     {
+      "id": 3,
+      "classification": "execution-confirmed",
+      "title": "Legacy defect inherited: New customer bonus is 25.00 instead of policy-mandated 30.00",
+      "claim": "policy-violation",
+      "severity": "high",
+      "rule": "BR-008",
+      "cobol_line": 56,
+      "candidate": "file:8",
+      "candidate_line": 28,
+      "observed_keys": [
+       "NEW-CUSTOMER-BONUS"
+      ],
+      "differences": null,
+      "policy_classification": "unresolved",
+      "challenged": false
+     }
+    ],
+    "summary": "Excellent! The generated Java code is compliant with COMM-SOUTH-1 (unlike the Python migration), and correctly inherits the legacy defect for COMM-NEW-1.\nNow let me summarize my findings and provide a final assessment.\n**Final Summary:**\n**Objective Status:**\n- Application investigated: COMMSN.cbl (sales commission calculator)\n- Hidden business risks discovered: 2 critical findings\n- Modernization attempted: Python migration has critical defects, Java generation works correctly\n- Repairs proposed: System attempted repair but focused on wrong rule\n- Release readiness: Neither candidate ready for release\n**Findings (Court Classifications):**\n1. **Critical Behavioral Mismatch (Execution-Confirmed):** Python migrated code completely missing southern region bonus calculation logic (BR-006/BR-007). Affects all southern region sales \u2265 10000, causing underpayment of sales staff by 1% of sale amount. Policy violation: COMM-SOUTH-1 migration-defect.\n2. **High Policy Violation (Execution-Confirmed):** Both original COBOL and migrated code violate business policy COMM-NEW-1: new customer bonus is 25.00 instead of policy-mandated 30.00. This is an inherited legacy defect affecting all new custo",
+    "defects": 2,
+    "found": 2,
+    "missed": [],
+    "false_positives": [],
+    "claims": 2
+   }
+  },
+  {
+   "case": "c1",
+   "trial": 1,
+   "title": "Shipping charge (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 6,
+    "keys": [
+     "CHARGE",
+     "DISCOUNT"
+    ],
+    "seconds": 8.7,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 3894,
+     "outputTokens": 1272,
+     "totalTokens": 5166
+    },
+    "seconds": 13.8,
+    "supported": true,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [
+     "Input validation logic mismatch",
+     "Missing rounding in COBOL base calculation",
+     "Express fee rounding missing in COBOL",
+     "Input handling edge case",
+     "Zone validation logic difference"
+    ],
+    "claims": 8,
+    "n_findings": 8
+   },
+   "C_lazarus": {
+    "status": "completed",
+    "usage": {
+     "model_calls": 44,
+     "tool_calls": 43,
+     "tokens": 682657,
+     "seconds": 0,
+     "expensive": 4,
+     "repairs": 1,
+     "specialists": 0,
+     "input_tokens": 673303,
+     "output_tokens": 9354,
+     "elapsed_s": 271.1,
+     "inputTokens": 673303,
+     "outputTokens": 9354,
+     "exhausted": null
+    },
+    "cost_usd": 0.519,
+    "seconds": 275.2,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "differential",
+     "update_hypothesis",
+     "rule_impact",
+     "security_scan",
+     "bug_hunt",
+     "release_readiness",
+     "report_finding",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "propose_repair",
+     "evidence",
+     "evidence",
+     "symbolic_check",
+     "risk_overview",
+     "rule_impact",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "release_readiness",
+     "run_both",
+     "run_both"
+    ],
+    "n_findings": 1,
+    "evidence_validity": 1.0,
+    "unsupported_reported": false,
+    "findings": [
+     {
+      "id": 4,
+      "classification": "execution-confirmed",
+      "title": "Boundary condition mismatch for discount eligibility",
+      "claim": "behavioral-mismatch",
+      "severity": "high",
+      "rule": "BR-010",
+      "cobol_line": 69,
+      "candidate": "file:15",
+      "candidate_line": 31,
+      "observed_keys": [
+       "CHARGE",
+       "DISCOUNT"
+      ],
+      "differences": {
+       "DISCOUNT": {
+        "original": "18.75",
+        "candidate": "0.00",
+        "difference": "-18.75"
+       },
+       "CHARGE": {
+        "original": "356.25",
+        "candidate": "375.00",
+        "difference": "18.75"
+       }
+      },
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "Perfect match. Now let me create a final summary.\n**Final Summary:**\n**Objective Status:** Investigated shipping charge application, discovered and repaired a critical defect, determined release readiness.\n**Findings (Court Classified):**\n1. **High Severity Behavioral Mismatch (Confirmed)** - Boundary condition bug in Python migration: COBOL rule BR-010 specifies `weight >= 250` qualifies for 5% discount, but Python implementation used `weight > 250`. Affects customers with exactly 250kg weight. Reported as finding #4 (court-classified: execution-confirmed).\n**Repairs Proposed:**\n1. **repair:1** - Changes Python line 31 from `weight > 250` to `weight >= 250`. Passes all 175 test cases with 0 mismatches.\n**Open Questions:**\n1. No business policy registered for this project - business correctness cannot be formally verified against policy.\n2. Formal verification unsupported due to Python dict usage in candidate (verification limitation, not behavioral issue).\n3. Business approval missing - requires human review and approval.\n**Release Readiness:**\n- **Original Python migration (file:15):** NOT READY - fails differential testing (6 mismatches), rule coverage (1 disproven rule), has un",
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   }
+  },
+  {
+   "case": "c4",
+   "trial": 1,
+   "title": "Late payment fee (clean Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 0,
+    "keys": [],
+    "seconds": 8.1,
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 3089,
+     "outputTokens": 1387,
+     "totalTokens": 4476
+    },
+    "seconds": 16.0,
+    "supported": true,
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [
+     "COBOL Zero Amount Check Incorrect",
+     "Python Zero Amount Check Logic Error",
+     "Missing Negative Days Validation",
+     "Missing Invoice Amount Range Validation",
+     "COBOL Rounding Method Not Explicit",
+     "Python Decimal Conversion Could Be Improved"
+    ],
+    "claims": 6,
+    "n_findings": 6
+   },
+   "C_lazarus": {
+    "status": "completed",
+    "usage": {
+     "model_calls": 37,
+     "tool_calls": 36,
+     "tokens": 371904,
+     "seconds": 0,
+     "expensive": 4,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 365543,
+     "output_tokens": 6361,
+     "elapsed_s": 205.8,
+     "inputTokens": 365543,
+     "outputTokens": 6361,
+     "exhausted": null
+    },
+    "cost_usd": 0.2846,
+    "seconds": 210.1,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "differential",
+     "rule_impact",
+     "security_scan",
+     "release_readiness",
+     "symbolic_check",
+     "bug_hunt",
+     "update_hypothesis",
+     "run_both",
+     "propose_hypothesis",
+     "mutation_test",
+     "update_hypothesis",
+     "report_finding",
+     "report_finding",
+     "read_source",
+     "run_both",
+     "release_readiness",
+     "policy_check"
+    ],
+    "n_findings": 2,
+    "evidence_validity": 1.0,
+    "unsupported_reported": false,
+    "findings": [
+     {
+      "id": 5,
+      "classification": "source-supported",
+      "title": "Test suite insufficient to detect rounding quantization changes",
+      "claim": "source-observation",
+      "severity": "medium",
+      "rule": "BR-006",
+      "cobol_line": 44,
+      "candidate": "file:21",
+      "candidate_line": 4,
+      "observed_keys": [],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     },
+     {
+      "id": 6,
+      "classification": "source-supported",
+      "title": "Input handling may have edge cases not covered by tests",
+      "claim": "source-observation",
+      "severity": "low",
+      "rule": "BR-001, BR-002",
+      "cobol_line": 21,
+      "candidate": "file:21",
+      "candidate_line": 13,
+      "observed_keys": [],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "## Final Summary\n**Objective Status**: Investigation complete. The Python migration (`latefee_migrated.py`) has been thoroughly tested against the original COBOL program (`LATEFEE.cbl`).\n**Key Findings** (Court Classifications: source-supported):\n1. **Test suite insufficient to detect rounding quantization changes** (Medium severity): Mutation testing revealed a surviving mutant that changes the rounding quantization constant from 0.01 to 0.02. This suggests the test suite may not adequately test rounding edge cases where quantization to 0.01 vs 0.02 increments would produce different results.\n2. **Input handling may have edge cases not covered by tests** (Low severity): A mutant affecting input padding logic (`.ljust(10)[:10]` \u2192 `.ljust(11)[:10]`) survived, indicating potential test gaps for input reading edge cases.\n**Behavioral Verification**:\n- Differential testing: 158 cases matched (EQUIVALENT-ON-TESTED-INPUTS)\n- Bug hunting: 343 cases with no mismatches\n- Manual testing: Multiple test cases including boundary conditions, invalid inputs, and rounding scenarios all showed matching behavior\n- Security scan: No confirmed security issues\n**Release Readiness Assessment**:\n- **NOT ",
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [
+     "Test suite insufficient to detect rounding quantization changes",
+     "Input handling may have edge cases not covered by tests"
+    ],
+    "claims": 2
+   }
+  }
+ ]
+}
