@@ -14,4 +14,11 @@ test("Lazarus Intelligence workspace is honest when no live model is configured"
   expect(r.status()).toBe(400);
   expect((await r.json()).detail).toContain("disabled");
   await expect(page.locator('aside[aria-label="Overview navigation"]').getByRole("button", { name: "Lazarus Intelligence" })).toBeVisible();
+  await expect(page.locator('[data-testid^="lz-challenge-"]')).toHaveCount(0); // challenge needs a live model
+
+  // Business contracts: export is refused until a human approves rules (extracted rules are never exported automatically)
+  await page.goto("/#/dna");
+  await expect(page.getByText("Business regression contracts")).toBeVisible();
+  await page.getByTestId("contract-export").click();
+  await expect(page.getByText(/no approved business rules/).first()).toBeVisible();
 });

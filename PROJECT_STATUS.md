@@ -8,6 +8,26 @@
 - **Measured:** RebirthBench, 8 blind case-runs. Lazarus 6/7 defects found with 2 false positives; deterministic 5/7 with 4; LLM-only 3/7 with 19. Estimated cost $2.99. See [docs/REBIRTHBENCH.md](docs/REBIRTHBENCH.md) and [docs/AGENTS.md](docs/AGENTS.md).
 - **Merge blocker:** the cancellation fix still needs a live re-check, and the AWS session has expired (`LoginRefreshRequired`).
 
+**Phase 7.1 (accuracy) and the competitive enhancements are implemented and tested deterministically; they are not yet measured live.**
+- **Root causes from the recorded runs:**
+  - The missed defect (c3 inherited bonus, run 2) was an Evidence Court validation failure; it was fixed before run 3, which found it.
+  - The two false positives (c4, run 3) were a finding-contract weakness: test-suite observations were counted as defects.
+- **Added:**
+  - Coverage matrix (`lazarus_coverage.py`) and `targeted_experiments` derived from parsed conditions.
+  - A completion check with a 25% reserved budget, plus a blind-spot reviewer.
+  - Strict finding contracts: an `observation` state; a migration defect needs independent re-execution; a policy defect needs an authoritative policy hash, and the court states the attribution.
+  - Automatic, court-checked reporting of unsupported programs.
+  - Compact tool results and reuse of recorded runs.
+  - Four held-out cases (`bench/heldout`; the scorer alone reads `heldout_truth.json`).
+  - A $5 spend ledger.
+- **Enhancements:**
+  - Interactive Evidence Challenge (a fresh auditor context plus court re-execution; history preserved).
+  - Business Contract Generator (`contracts.py`, `scripts/verify_contract.py`, [docs/CONTRACTS.md](docs/CONTRACTS.md)).
+  - Root-cause graph (confirmed vs potential edges).
+  - Counterfactual investigation and the risk radar: not built.
+- **Tests:** `test_lazarus.py` 17, `test_contracts.py` 5, `test_public_demo.py` 20, all passed (42). e2e `09` passed.
+- **Not yet run live:** the RebirthBench rerun, the held-out evaluation, the Evidence Challenge and the cancellation re-check. All are blocked on `aws login`.
+
 **Phase 6 (final competition release) is complete. Release v1.0.0-kiroween; see [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md).**
 - **Backend:** 144/144 passed in 26 min 10 s (the 125 baseline tests plus 19 public-demo tests). After the CRLF fix, the public-demo tests were re-run: 20/20.
 - **Playwright:** 13/13 passed in 6.7 min against the final build.

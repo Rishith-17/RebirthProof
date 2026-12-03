@@ -13,6 +13,7 @@ const DependencyMap = lazy(() => import("./DepMap")); // @xyflow/react is loaded
 import { Group, GROUP_META, GROUPS, hashFor, parseHash, Route, RouteId, ROUTES, routeKey } from "./routes";
 import Entry from "./Entry";
 import Intelligence from "./Intelligence";
+import Contracts from "./Contracts";
 import MigrationHistory from "./History";
 import { ago, Badge, Button, ConfirmHost, cx, Empty, Evidence, Icon, Kbd, Notice, notify, PageHeader, Panel, Skeleton, useNotes } from "./ui";
 
@@ -175,7 +176,7 @@ function PageBody({ id, q }: { id: RouteId; q?: string }) {
     case "intelligence": return <Intelligence />;
     case "command": return <CommandCenter />;
     case "autopsy": return <>{head("Legacy Autopsy", "File inventory, language detection, metrics and the supported-syntax report from the deterministic parser.")}<Autopsy p={p} run={run} /></>;
-    case "dna": return <>{head("Business DNA", "Rules extracted from the parsed COBOL, with source evidence, criticality and review status. Click a row for its evidence.")}<Rules p={p} run={run} /></>;
+    case "dna": return <>{head("Business DNA", "Rules extracted from the parsed COBOL, with source evidence, criticality and review status. Click a row for its evidence.")}<Rules p={p} run={run} /><Contracts p={p} run={run} /></>;
     case "ask": return <>{head("Ask Your Legacy", "Source-grounded search over code, rules and stored evidence. Every excerpt is a validated citation.")}<Ask key={q} p={p} run={run} initial={q} /></>;
     case "depmap": return <>{head("Dependency Map", "Parser-derived graph. Click a node for its source and change impact.")}{needCobol(<DependencyMap p={p} fid={fid!} run={run} />)}</>;
     case "docs": return <>{head("Documentation", "Generated from analysis artifacts; regenerated when source or evidence changes.")}{needCobol(<Docs p={p} fid={fid!} run={run} />)}</>;

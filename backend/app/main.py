@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import (adaptive, agent, ai, apigen, ask, config, datamig, enterprise, formal, ghost, guardian, history, hunt,
+from . import (adaptive, agent, ai, apigen, ask, config, contracts, datamig, enterprise, formal, ghost, guardian, history, hunt,
                impact, jobs, knowledge, lazarus, mutation, passport, planner, policy, policymgr, public, repair, sandbox, security, service,
                targets, timemachine)
 from .cobol.lexer import UnsupportedSyntax
@@ -788,6 +788,40 @@ def lazarus_answer(pid: str, iid: int, body: LazarusAnswer):
 @app.post("/api/projects/{pid}/lazarus/{iid}/cancel")
 def lazarus_cancel(pid: str, iid: int):
     return lazarus.cancel(_pid(pid), iid)
+
+
+@app.post("/api/projects/{pid}/lazarus/{iid}/findings/{fid}/challenge")
+def lazarus_challenge(pid: str, iid: int, fid: int):
+    return lazarus.challenge(_pid(pid), iid, fid)
+
+
+@app.get("/api/projects/{pid}/lazarus/{iid}/rootcause")
+def lazarus_root_cause(pid: str, iid: int):
+    return lazarus.root_cause(_pid(pid), iid)
+
+
+class ContractReq(BaseModel):
+    file_id: int
+    candidate: str | None = Field(None, max_length=60)
+
+
+@app.post("/api/projects/{pid}/contracts")
+def contract_build(pid: str, body: ContractReq):
+    return contracts.build(_pid(pid), body.file_id, body.candidate)
+
+
+@app.get("/api/projects/{pid}/contracts")
+def contract_list(pid: str):
+    return contracts.list_contracts(_pid(pid))
+
+
+@app.get("/api/projects/{pid}/contracts/{aid}/download")
+def contract_download(pid: str, aid: int):
+    c = contracts.get(_pid(pid), aid)
+    if c.pop("_stale"):
+        raise HTTPException(409, "contract is stale: the legacy source changed after export; export a new contract")
+    return PlainTextResponse(json.dumps(c, indent=1), media_type="application/json",
+                             headers={"Content-Disposition": f'attachment; filename="contract-{aid}.json"'})
 
 
 @app.get("/api/projects/{pid}/lazarus/{iid}/dossier")

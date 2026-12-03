@@ -1,13 +1,14 @@
 /* Lazarus Intelligence: the AI-first investigation workspace. Everything shown comes from the investigation record:
    model text is labelled as model output, tool events are real service calls, and finding states come only from the
    deterministic Evidence Court. */
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { api } from "./api";
 import { useApp } from "./App";
 import { hashFor } from "./routes";
 import { ago, Badge, Button, confirmAction, cx, DiffTable, Empty, Evidence, Icon, Notice, PageHeader, Panel, Skeleton, Tabs } from "./ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+const RootCause = lazy(() => import("./RootCause"));
 const DEFAULT_OBJECTIVE = "Investigate this application, discover hidden business risks, modernize it, propose repairs for confirmed defects and determine whether it is ready for release.";
 const ACTOR_TONE: Record<string, "accent" | "info" | "ok" | "warn" | "neutral" | "bad"> = { chief: "accent", "evidence-court": "ok", system: "neutral" };
 const LIVE = ["queued", "running"];
@@ -90,7 +91,8 @@ export default function Intelligence() {
           <div className="grid grid-cols-1 gap-3 2xl:grid-cols-[minmax(0,1fr)_380px]">
             <Panel title="Findings" subtitle="State set by the Evidence Court from real artifacts. Model agreement is never evidence." dense>
               {inv.findings.length === 0 ? <div className="p-2 text-xs text-[var(--rp-muted)]">{LIVE.includes(inv.status) ? "No findings reported yet." : "No findings were reported."}</div>
-                : <div className="space-y-2" data-testid="lz-findings">{inv.findings.map((f: any) => <Finding key={f.id} f={f} go={go} />)}</div>}
+                : <div className="space-y-2" data-testid="lz-findings">{inv.findings.map((f: any) => <Finding key={f.id} f={f} go={go} canChallenge={!!status?.enabled && !LIVE.includes(inv.status)}
+                  onChallenge={() => run(async () => { const x = await api.post<any>(`/api/projects/${p!.id}/lazarus/${inv.id}/findings/${f.id}/challenge`); setSel(x.id); setInv(x); load(); })} />)}</div>}
             </Panel>
             <Panel title="Hypotheses" subtitle="Recorded by the agents before experiments" dense>
               {inv.hypotheses.length === 0 ? <div className="p-2 text-xs text-[var(--rp-muted)]">None recorded.</div>
@@ -99,6 +101,9 @@ export default function Intelligence() {
                   <div className="text-[11.5px] text-[var(--rp-muted)]">{h.note || h.experiment}{h.evidence.length > 0 && ` · ${h.evidence.join(", ")}`} · {h.actor}</div></li>)}</ol>}
             </Panel>
           </div>
+
+          {inv.findings.some((f: any) => f.classification === "execution-confirmed" || f.classification === "formally-established") &&
+            <Panel title="Root cause" subtitle="Confirmed causal links from court-validated evidence; static impact shown separately as potential."><Suspense fallback={<Skeleton lines={4} />}><RootCause pid={p!.id} iid={inv.id} /></Suspense></Panel>}
 
           <Panel title="Activity" subtitle="Real tool calls, delegations, court decisions and the model's own text (labelled)" dense>
             <ol className="rp-scroll max-h-[520px] space-y-1 overflow-y-auto p-1" data-testid="lz-events">{inv.events.map((e: any) => <li key={e.id} className={cx("rp-lzevent rounded px-2 py-1 text-[12.5px]", `is-${e.kind}`)}>
@@ -129,14 +134,18 @@ function Budgets({ inv }: { inv: any }) {
       <div className="mt-1 h-1 rounded bg-[var(--rp-subtle)]"><div className="h-1 rounded bg-[var(--rp-accent)]" style={{ width: `${Math.min(100, ((v ?? 0) / (m || 1)) * 100)}%` }} /></div></div>)}</div>;
 }
 
-function Finding({ f, go }: { f: any; go: (id: any, a?: string, q?: string) => void }) {
+function Finding({ f, go, canChallenge, onChallenge }: { f: any; go: (id: any, a?: string, q?: string) => void; canChallenge: boolean; onChallenge: () => void }) {
   const p = f.payload, c = f.court;
   const diffs = Object.entries(c.differences ?? {}).map(([key, v]: any) => ({ key, original: v.original, candidate: v.candidate }));
   return <details className={cx("rp-finding rounded-lg border px-3 py-2", `is-${f.classification}`)} open={f.classification === "execution-confirmed"} data-testid={`lz-finding-${f.id}`}>
     <summary className="flex cursor-pointer flex-wrap items-center gap-2">
       <span className="font-mono text-[12px] text-[var(--rp-faint)]">F{f.id}</span><Evidence state={f.classification} />
       {p.severity && <Badge tone={p.severity === "critical" || p.severity === "high" ? "bad" : "warn"}>{p.severity}</Badge>}
-      <span className="text-[13.5px] font-semibold">{p.title}</span>{f.challenge && <Badge tone="info">challenged</Badge>}</summary>
+      <span className="text-[13.5px] font-semibold">{p.title}</span>{f.challenge && <Badge tone="info">challenged</Badge>}
+      {f.challenge?.outcome && <Badge tone={f.challenge.outcome === "confirmed" ? "bad" : f.challenge.outcome === "overturned" ? "ok" : "warn"}>challenge: {f.challenge.outcome}</Badge>}
+      {(f.challenge?.history ?? []).map((h: any, i: number) => <Badge key={i} tone={h.outcome === "confirmed" ? "bad" : h.outcome === "overturned" ? "ok" : "warn"}>challenge #{h.challenge_investigation}: {h.outcome}</Badge>)}
+      {canChallenge && ["execution-confirmed", "formally-established"].includes(f.classification) && !p.challenged_finding &&
+        <button className="rp-chip ml-auto text-[11.5px]" data-testid={`lz-challenge-${f.id}`} onClick={(e) => { e.preventDefault(); onChallenge(); }}>Challenge finding</button>}</summary>
     <div className="mt-2 space-y-2 text-[12.5px]">
       <div className="grid grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-2">
         <div><span className="text-[var(--rp-muted)]">Rule </span>{p.business_rule ? <a className="font-mono text-[var(--rp-accent-text)] hover:underline" href={hashFor("dna", undefined, p.business_rule)}>{p.business_rule}</a> : "—"}

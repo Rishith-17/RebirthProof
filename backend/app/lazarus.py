@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS lz_findings (
 """
 BUDGETS = {
     "quick": {"model_calls": 50, "tool_calls": 60, "tokens": 450_000, "seconds": 1200, "expensive": 4, "repairs": 1, "specialists": 2},
+    "challenge": {"model_calls": 15, "tool_calls": 12, "tokens": 150_000, "seconds": 600, "expensive": 1, "repairs": 0, "specialists": 0},
     "deep": {"model_calls": 90, "tool_calls": 140, "tokens": 2_000_000, "seconds": 2700, "expensive": 10, "repairs": 2, "specialists": 6},
 }
 RESERVE = 0.25  # share of model calls, tool calls, tokens and time held back for the completion check and blind-spot review
@@ -916,6 +917,135 @@ def _briefing(inv: dict) -> str:
     return "\n".join(parts)
 
 
+def challenge_job(ctx: jobs.JobCtx, pid: str, params: dict) -> dict:
+    """Interactive Evidence Challenge of one finding: an Independent Auditor in a fresh, separate context (it sees only the finding,
+    not the original investigation's conversation) may run bounded experiments; then the deterministic court re-validates and
+    independently re-executes. The original finding is preserved; the outcome is appended to its challenge history."""
+    iid, src = params["investigation_id"], params["finding_id"]
+    row = db.q1("SELECT * FROM lz_findings WHERE id = ?", (src,))
+    f = json.loads(row["payload"])
+    with db.tx() as c:
+        c.execute("UPDATE lz_investigations SET status = 'running', model_id = ? WHERE id = ?", (config.LAZARUS_MODEL_ID, iid))
+    me = Investigation(pid, iid, "challenge", ctx)
+    me.budget.unlock_reserve()
+    _event(iid, "system", "start", f"challenge of finding F{src} ({row['classification']}) with {config.LAZARUS_MODEL_ID}")
+    status, outcome, objection = "completed", "inconclusive", ""
+    try:
+        objection = me.run_agent("independent_auditor", "Try to DISPROVE this finding with real experiments (at most three). Consider alternative "
+                                 "explanations, conflicting policy, numeric semantics, different inputs and stale evidence. End with one line: "
+                                 "VERDICT: upheld | overturned | inconclusive, and the run ids you relied on.\nFinding:\n" + json.dumps(f)[:4000])
+        _event(iid, "independent_auditor", "report", objection[:600], {"specialist": "independent_auditor"})
+        verdict = court(pid, f, reproduce=True)
+        cls = verdict["classification"]
+        outcome = ("confirmed" if cls in ("execution-confirmed", "formally-established") and row["classification"] in ("execution-confirmed", "formally-established")
+                   else "overturned" if cls in ("rejected", "stale") or (row["classification"] == "execution-confirmed" and cls != "execution-confirmed" and cls != "inconclusive")
+                   else "inconclusive")
+        with db.tx() as c:
+            nid = c.execute("INSERT INTO lz_findings (inv_id, payload, classification, court, challenge, actor, created_at) VALUES (?,?,?,?,?,?,?)",
+                            (iid, db.dumps({**f, "challenged_finding": src}), cls, db.dumps(verdict),
+                             db.dumps({"auditor": objection[:4000], "outcome": outcome, "of_finding": src}), "evidence-court", db.now())).lastrowid
+            hist = json.loads(row["challenge"]) if row["challenge"] else None
+            hist = hist if isinstance(hist, dict) and "history" in hist else {"history": [hist] if hist else []}
+            hist["history"].append({"challenge_investigation": iid, "challenge_finding": nid, "outcome": outcome, "court": cls, "at": db.now()})
+            c.execute("UPDATE lz_findings SET challenge = ? WHERE id = ?", (db.dumps({**hist, "auditor": objection[:4000]}), src))
+        _event(iid, "evidence-court", "court", f"F{src} challenge outcome: {outcome} (court: {cls})", {"finding_id": nid, **verdict})
+    except jobs.Cancelled:
+        status = "cancelled"
+        raise
+    except Exception as e:  # noqa: BLE001
+        if ctx is not None and ctx.cancel_reason:
+            status = "cancelled"
+            raise jobs.Cancelled(ctx.cancel_reason) from e
+        status, objection = "failed", f"{type(e).__name__}: {str(e)[:800]}"
+    finally:
+        with db.tx() as c:
+            c.execute("UPDATE lz_investigations SET status = ?, summary = ?, usage = ?, finished_at = ? WHERE id = ?",
+                      (status, f"Challenge outcome: {outcome}\n\n{objection}"[:20000], db.dumps(me.budget.snapshot()), db.now(), iid))
+    return {"investigation_id": iid, "status": status, "outcome": outcome}
+
+
+def challenge(pid: str, iid: int, finding_id: int) -> dict:
+    if not enabled():
+        raise ValueError("Lazarus Intelligence is disabled: configure a model to challenge findings")
+    inv = get(pid, iid)
+    row = next((f for f in inv["findings"] if f["id"] == finding_id), None)
+    if not row:
+        raise service.NotFound("finding not found in this investigation")
+    if row["classification"] not in ("execution-confirmed", "formally-established"):
+        raise ValueError("only confirmed findings can be challenged")
+    with db.tx() as c:
+        nid = c.execute("INSERT INTO lz_investigations (project_id, objective, mode, status, model_id, budget, parent_id, created_at) VALUES (?,?,?,?,?,?,?,?)",
+                        (pid, f"Challenge finding F{finding_id}: {str(row['payload'].get('title'))[:300]}", "challenge", "queued", config.LAZARUS_MODEL_ID,
+                         db.dumps(BUDGETS["challenge"]), iid, db.now())).lastrowid
+    j = jobs.submit(pid, "lazarus-challenge", {"investigation_id": nid, "finding_id": finding_id})
+    with db.tx() as c:
+        c.execute("UPDATE lz_investigations SET job_id = ? WHERE id = ?", (j["id"], nid))
+    return get(pid, nid)
+
+
+def root_cause(pid: str, iid: int) -> dict:
+    """Root-cause graph for confirmed findings. Edges are 'confirmed' when backed by court-validated execution or policy evidence
+    (finding -> rule -> source lines -> observed output differences -> observed replay consequences) and 'potential' when they come
+    from static dependency analysis only."""
+    from . import enterprise, timemachine
+    inv = get(pid, iid)
+    nodes, edges = {}, []
+
+    def node(i, kind, label, **kw):
+        nodes.setdefault(i, {"id": i, "kind": kind, "label": label, **kw})
+
+    def edge(a, b, kind, label):
+        edges.append({"source": a, "target": b, "kind": kind, "label": label})
+    for f in inv["findings"]:
+        if f["classification"] not in ("execution-confirmed", "formally-established") or f["payload"].get("challenged_finding"):
+            continue
+        p, c = f["payload"], f["court"]
+        fn = f"finding:{f['id']}"
+        node(fn, "finding", f"F{f['id']} {str(p.get('title'))[:60]}", classification=f["classification"], severity=p.get("severity"))
+        rid = re.match(r"\s*(BR-\d+)", str(p.get("business_rule") or ""))
+        cob = p.get("cobol_file_id")
+        if rid and cob:
+            rn = f"rule:{rid.group(1)}"
+            node(rn, "rule", rid.group(1))
+            edge(fn, rn, "confirmed", "violates / differs on")
+            if p.get("cobol_line"):
+                node(f"cobol:{p['cobol_line']}", "source", f"COBOL line {p['cobol_line']}")
+                edge(rn, f"cobol:{p['cobol_line']}", "confirmed", "defined at")
+            try:
+                imp = enterprise.change_impact(pid, int(cob), rn)
+                for o in imp["downstream"]["outputs"][:8]:
+                    node(o, "output", o.split(":")[1])
+                    edge(rn, o, "potential", "static impact")
+            except Exception:  # noqa: BLE001
+                pass
+        if p.get("candidate_line") and p.get("candidate"):
+            cn = f"cand:{p['candidate']}:{p['candidate_line']}"
+            node(cn, "source", f"{p['candidate']} line {p['candidate_line']}")
+            edge(fn, cn, "confirmed" if c.get("differences") else "potential", "root cause cited")
+        for k, d in (c.get("differences") or {}).items():
+            on = f"output:{k}"
+            node(on, "output", k)
+            edge(fn, on, "confirmed", f"observed {d['original']} -> {d['candidate']} ({d['difference']})")
+        if c.get("policy_classification"):
+            pn = f"policy:{p.get('policy_assertion')}"
+            node(pn, "policy", f"{p.get('policy_assertion')} ({c['policy_classification']})")
+            edge(fn, pn, "confirmed", c.get("attribution") or "policy engine")
+        if p.get("candidate") and cob:
+            try:
+                sha = service.sha(service._candidate(pid, int(cob), p["candidate"])[1])
+                for r in timemachine.list_replays(pid):
+                    if r["candidate_sha256"] == sha and r["file_id"] == int(cob) and r["summary"].get("discrepancies"):
+                        hn = f"replay:{r['id']}"
+                        node(hn, "history", f"replay #{r['id']}: {r['summary']['discrepancies']} of {r['summary']['transactions']} txns, net "
+                             f"{r['summary'].get('net_money_difference')}")
+                        edge(fn, hn, "confirmed", "observed historical consequence")
+            except Exception:  # noqa: BLE001
+                pass
+    return {"investigation_id": iid, "nodes": list(nodes.values()), "edges": edges,
+            "legend": {"confirmed": "backed by court-validated executions, policy-engine results or recorded replays",
+                       "potential": "static dependency analysis only; not observed"}}
+
+
 def run_job(ctx: jobs.JobCtx, pid: str, params: dict) -> dict:
     _ensure()
     iid = params["investigation_id"]
@@ -1086,3 +1216,5 @@ def dossier_md(pid: str, iid: int) -> str:
 
 jobs.MODES["lazarus"] = {"budget_s": 3000, "label": "Lazarus investigation", "coverage": "model-driven investigation using the deterministic tools"}
 jobs.RUNNERS["lazarus"] = run_job
+jobs.MODES["lazarus-challenge"] = {"budget_s": 900, "label": "Evidence challenge", "coverage": "independent auditor + deterministic court re-validation"}
+jobs.RUNNERS["lazarus-challenge"] = challenge_job

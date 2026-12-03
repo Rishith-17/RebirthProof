@@ -630,3 +630,12 @@ button.rp-chip:hover { border-color: var(--rp-accent); }
 .rp-lzevent.is-delegation, .rp-lzevent.is-report { background: color-mix(in srgb, var(--rp-spectral) 7%, transparent); }
 .rp-lzevent.is-budget, .rp-lzevent.is-clarification { background: var(--rp-amber-tint); }
 .rp-lzevent.is-hypothesis { background: color-mix(in srgb, var(--rp-gold) 7%, transparent); }
+
+/* ---- Phase 7.1 · root cause graph ---- */
+.react-flow__edge.rp-rc-confirmed .react-flow__edge-path { stroke: var(--rp-crimson); stroke-width: 2; }
+.react-flow__edge.rp-rc-potential .react-flow__edge-path { stroke: var(--rp-faint); stroke-dasharray: 5 4; }
+.rp-rc-key { display: inline-block; width: 18px; height: 0; vertical-align: middle; margin-right: 4px; border-top: 2px solid var(--rp-crimson); }
+.rp-rc-key.is-potential { border-top: 2px dashed var(--rp-faint); }
+.react-flow__node.rp-rc-finding { border-color: var(--rp-crimson); }
+.react-flow__node.rp-rc-policy { border-color: var(--rp-gold); }
+.react-flow__node.rp-rc-history { border-color: var(--rp-spectral); }
