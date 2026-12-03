@@ -1,0 +1,15 @@
+{
+  "_note": "HELD-OUT ground truth for bench/heldout (h1-h4). Written before any Phase 7.1 agent run on these cases. NEVER loaded into a project, prompt, tool description or index; read only by scripts/rebirthbench.py after each run. Results on this set are reported separately from the development set (c1-c5).",
+  "cases": {
+    "h1": {"title": "Loyalty points (clean Java candidate)", "candidate": "LoyaltyMigrated.java", "supported": true, "defects": []},
+    "h2": {"title": "Income tax bands (Python candidate)", "candidate": "taxband_migrated.py", "supported": true,
+           "defects": [{"id": "h2-band-order", "kind": "migration-ordering", "cobol_line": 47, "candidate_line": 14,
+                        "keys": ["RATE", "TAX", "DUE"], "match_terms": ["40000", "band", "order"]}]},
+    "h3": {"title": "Retail refund with an approved policy (Python candidate)", "candidate": "refund_migrated.py", "supported": true,
+           "defects": [{"id": "h3-inherited-fee", "kind": "inherited-policy-violation", "cobol_line": 51, "candidate_line": 5,
+                        "keys": ["RESTOCK-FEE", "REFUND"], "match_terms": ["15", "10", "restock"]}]},
+    "h4": {"title": "Order discount with interacting conditions (Python candidate)", "candidate": "promo_migrated.py", "supported": true,
+           "defects": [{"id": "h4-condition-grouping", "kind": "interacting-conditions", "cobol_line": 49, "candidate_line": 13,
+                        "keys": ["DISCOUNT", "PAYABLE"], "match_terms": ["promo", "member", "OR", "AND"]}]}
+  }
+}

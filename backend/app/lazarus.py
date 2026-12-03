@@ -15,7 +15,7 @@ import threading
 import time
 from decimal import Decimal, InvalidOperation
 
-from . import config, db, jobs, service
+from . import config, db, jobs, lazarus_coverage as lzc, service, twin
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS lz_investigations (
@@ -34,11 +34,15 @@ CREATE TABLE IF NOT EXISTS lz_findings (
   court TEXT NOT NULL, challenge TEXT, actor TEXT NOT NULL, created_at REAL NOT NULL);
 """
 BUDGETS = {
-    "quick": {"model_calls": 50, "tool_calls": 60, "tokens": 700_000, "seconds": 1200, "expensive": 4, "repairs": 1, "specialists": 2},
+    "quick": {"model_calls": 50, "tool_calls": 60, "tokens": 450_000, "seconds": 1200, "expensive": 4, "repairs": 1, "specialists": 2},
     "deep": {"model_calls": 90, "tool_calls": 140, "tokens": 2_000_000, "seconds": 2700, "expensive": 10, "repairs": 2, "specialists": 6},
 }
+RESERVE = 0.25  # share of model calls, tool calls, tokens and time held back for the completion check and blind-spot review
 EXPENSIVE = {"differential", "bug_hunt", "symbolic_check", "mutation_test", "adaptive_tests", "propose_repair"}
-CLASSES = ("suspected", "source-supported", "execution-confirmed", "formally-established", "rejected", "inconclusive", "unsupported", "stale")
+CLASSES = ("suspected", "source-supported", "execution-confirmed", "formally-established", "rejected", "inconclusive", "unsupported", "stale",
+           "observation")  # observation = recommendation / test-suite note; never a defect claim against the application
+DEFECT_CLAIMS = ("behavioral-mismatch", "policy-violation", "formal")
+OBSERVATION_CLAIMS = ("source-observation", "test-weakness", "recommendation")
 HYP_STATES = ("open", "confirmed", "rejected", "refined", "inconclusive")
 
 
@@ -131,6 +135,25 @@ def _pairs(result: dict) -> list[dict]:
     return out
 
 
+def _mismatch_cases(o, out=None) -> list[dict]:
+    """Stored cases with a behavioural difference: [{stdin, keys}] from single, differential or hunt results."""
+    out = [] if out is None else out
+    if isinstance(o, dict):
+        if isinstance(o.get("stdin"), str) and (o.get("match") is False or (o.get("diffs") and o.get("match") is not True)):
+            out.append({"stdin": o["stdin"], "keys": sorted({d.get("key") for d in o.get("diffs") or [] if isinstance(d, dict)})})
+        for v in o.values():
+            if isinstance(v, (dict, list)):
+                _mismatch_cases(v, out)
+    elif isinstance(o, list):
+        for v in o:
+            _mismatch_cases(v, out)
+    return out
+
+
+def _policy_hashes(pid: str) -> set[str]:
+    return {f["sha256"] for f in service.get_project(pid)["files"] if f["path"].endswith(".json")}
+
+
 def _dec(s) -> Decimal | None:
     try:
         return Decimal(str(s).strip())
@@ -145,14 +168,20 @@ def _label(pid: str, fid: int, candidate: str) -> str | None:
         return None
 
 
-def court(pid: str, f: dict, reproduce: bool = False) -> dict:
-    """Classify a model-proposed finding using only stored artifacts and real executions."""
+def court(pid: str, f: dict, reproduce: bool = True) -> dict:
+    """Classify a model-proposed finding using only stored artifacts and real executions.
+
+    Contracts: a migration defect needs a cited, fresh, hash-matching execution that shows the difference AND an independent
+    re-execution that reproduces it; an inherited/policy defect needs an authoritative (current-hash) policy and a non-compliant
+    policy-engine result; test weaknesses and recommendations are observations, never defects. Model agreement is not evidence."""
     checks, cls = [], "suspected"
 
     def ck(name, ok, detail=""):
         checks.append({"check": name, "ok": bool(ok), "detail": str(detail)[:300]})
         return ok
     claim = f.get("claim_type", "behavioral-mismatch")
+    if f.get("category") == "observation" and claim in DEFECT_CLAIMS:
+        claim = "source-observation"
     fid = f.get("cobol_file_id")
     try:
         cob = service.file_row(pid, int(fid))
@@ -204,7 +233,12 @@ def court(pid: str, f: dict, reproduce: bool = False) -> dict:
         if not okc:
             continue
         runs.append(r)
-        if r["stale"]:
+        cur_sha = None
+        try:
+            cur_sha = service.sha(service._candidate(pid, cob["id"], cand)[1]) if cand else None
+        except Exception:  # noqa: BLE001
+            pass
+        if r["stale"] or r.get("source_sha256") != cob["sha256"] or (cur_sha and r.get("candidate_sha256") != cur_sha):
             stale.append(r["id"])
         d = _diffs(r["result"])
         observed_diffs += d
@@ -228,6 +262,21 @@ def court(pid: str, f: dict, reproduce: bool = False) -> dict:
     if any(not c["ok"] for c in checks):
         return {"classification": "rejected", "checks": checks, "reason": "stated observations not found in cited executions"}
 
+    if claim in OBSERVATION_CLAIMS:
+        out = {"classification": "observation", "checks": checks, "contract": claim, "verified": False}
+        if claim == "test-weakness":
+            from . import mutation
+            try:
+                csha = service.sha(service._candidate(pid, cob["id"], cand)[1])
+                m = mutation.latest(pid, cob["id"], csha)
+            except Exception:  # noqa: BLE001
+                m = None
+            surv = [x for x in (m or {}).get("mutants", []) if x.get("status") == "survived"]
+            ck("a surviving mutant of this exact candidate shows the weakness", bool(surv), f"{len(surv)} survivors" if m else "no mutation run for this candidate")
+            out["verified"] = bool(surv)
+            out["survivors"] = [{k: x.get(k) for k in ("id", "line", "description")} for x in surv[:5]]
+        return out
+
     deltas = {}
     for x in observed_diffs[:50]:
         a, b = _dec(x["original"]), _dec(x["candidate"])
@@ -236,6 +285,10 @@ def court(pid: str, f: dict, reproduce: bool = False) -> dict:
 
     if claim == "policy-violation":
         pr = [json.loads(r["result"]) for r in db.q("SELECT result FROM policy_runs WHERE project_id = ? AND file_id = ? ORDER BY id DESC", (pid, cob["id"]))]
+        current = _policy_hashes(pid)
+        if not ck("an approved policy file exists in the project", bool(current), "no policy: business correctness cannot be established"):
+            return {"classification": "rejected", "checks": checks, "reason": "no authoritative policy"}
+        pr = [p for p in pr if p.get("policy_sha256") in current]
         aid = f.get("policy_assertion")
         found = None
         for p in pr:
@@ -251,8 +304,13 @@ def court(pid: str, f: dict, reproduce: bool = False) -> dict:
         if ok:
             ck("policy engine classification is not compliant", found["classification"] != "compliant", found["classification"])
             if found["classification"] != "compliant":
+                ov, cv = found.get("original_violations") or 0, found.get("candidate_violations") or 0
+                attribution = ("inherited: the legacy program violates the policy too" if ov and cv else
+                               "introduced by the migration: the legacy program complies" if cv and not ov else
+                               "legacy-only violation: the migration complies (approved change or correction)" if ov and not cv else "no violation counts")
+                ck("policy violation counted in real executions", bool(ov or cv), f"original {ov}, candidate {cv}")
                 return {"classification": "execution-confirmed", "checks": checks, "policy_classification": found["classification"],
-                        "original_violations": found.get("original_violations"), "candidate_violations": found.get("candidate_violations")}
+                        "attribution": attribution, "original_violations": ov, "candidate_violations": cv}
         return {"classification": "rejected" if ok else "suspected", "checks": checks}
 
     if claim == "formal":
@@ -277,17 +335,24 @@ def court(pid: str, f: dict, reproduce: bool = False) -> dict:
             ck("cited mismatch evidence is fresh", False, f"stale runs {stale}")
             return {"classification": "stale", "checks": checks, "differences": deltas}
         ck("a cited real execution shows the behavioural difference", True, f"runs {mismatching}")
-        if reproduce:
-            r = next((r for r in runs if r["kind"] == "single" and r["id"] in mismatching), None)
-            if r:
-                again = service.run_single(pid, cob["id"], cand, None, r["result"].get("stdin"))
-                ck("difference reproduces on re-execution", again["match"] is False, f"re-run #{again['run_id']}")
-                if again["match"] is not False:
-                    return {"classification": "inconclusive", "checks": checks}
-        return {"classification": "execution-confirmed", "checks": checks, "differences": deltas, "mismatching_runs": mismatching}
+        out = {"classification": "execution-confirmed", "checks": checks, "differences": deltas, "mismatching_runs": mismatching}
+        if reproduce and cand:
+            fresh = [r for r in runs if r["id"] in mismatching and r["id"] not in stale]
+            cases = [c for r in fresh for c in _mismatch_cases(r["result"])][:1]
+            if not ck("a mismatching input is recorded for reproduction", bool(cases)):
+                return {**out, "classification": "inconclusive"}
+            again = service.run_single(pid, cob["id"], cand, None, cases[0]["stdin"])
+            ok = ck("difference reproduces on independent re-execution", again["match"] is False, f"re-run #{again['run_id']}")
+            out["reproduction_run"] = again["run_id"]
+            if not ok:
+                return {**out, "classification": "inconclusive"}
+        return out
     if runs:
         ck("cited executions show a difference", False, "all cited runs matched")
-        return {"classification": "rejected" if claim == "behavioral-mismatch" else "source-supported", "checks": checks}
+        return {"classification": "rejected", "checks": checks}
+    if claim == "behavioral-mismatch":  # a migration defect needs executed evidence; citations alone keep it a suspicion
+        ck("behavioural claim cites an execution", False, "no evidence_run_ids")
+        return {"classification": "suspected", "checks": checks, "reason": "no execution cited"}
     if line is not None or rule:
         return {"classification": "source-supported", "checks": checks}
     return {"classification": "suspected", "checks": checks}
@@ -299,21 +364,41 @@ class Budget:
         self.limits, self.used = dict(limits), {k: 0 for k in limits}
         self.used["input_tokens"] = self.used["output_tokens"] = 0
         self.t0, self.lock, self.exhausted = time.monotonic(), threading.Lock(), None
+        self.scale, self.soft = 1.0 - RESERVE, None  # main phase may use only (1 - RESERVE); the completion phase unlocks the rest
+
+    def lim(self, kind: str):
+        v = self.limits.get(kind, 10 ** 9)
+        return v * self.scale if kind in ("model_calls", "tool_calls", "tokens", "seconds") else v
 
     def spend(self, kind: str, n: int = 1) -> str | None:
         with self.lock:
             if self.exhausted:
                 return self.exhausted
-            if time.monotonic() - self.t0 > self.limits["seconds"]:
-                self.exhausted = "wall-time budget exhausted"
-            elif self.used["tokens"] > self.limits["tokens"]:
-                self.exhausted = "token budget exhausted"
-            elif self.used.get(kind, 0) + n > self.limits.get(kind, 10 ** 9):
-                return f"{kind} budget exhausted ({self.limits[kind]})"
-            if self.exhausted:
-                return self.exhausted
+            why = None
+            if time.monotonic() - self.t0 > self.lim("seconds"):
+                why = "wall-time budget exhausted"
+            elif self.used["tokens"] > self.lim("tokens"):
+                why = "token budget exhausted"
+            elif self.used.get(kind, 0) + n > self.lim(kind):
+                if self.scale < 1 and kind in ("model_calls", "tool_calls"):
+                    return self._soft(f"{kind} budget exhausted for the main phase ({int(self.lim(kind))})")
+                return f"{kind} budget exhausted ({int(self.lim(kind))})"
+            if why:
+                return self._soft(why) if self.scale < 1 else self._hard(why)
             self.used[kind] = self.used.get(kind, 0) + n
             return None
+
+    def _soft(self, why: str) -> str:
+        self.soft = why
+        return f"{why} (main phase; the reserve is kept for the completion check)"
+
+    def _hard(self, why: str) -> str:
+        self.exhausted = why
+        return why
+
+    def unlock_reserve(self):
+        with self.lock:
+            self.scale = 1.0
 
     def add_usage(self, u: dict):
         with self.lock:
@@ -323,7 +408,7 @@ class Budget:
 
     def snapshot(self) -> dict:
         return {**self.used, "elapsed_s": round(time.monotonic() - self.t0, 1), "inputTokens": self.used["input_tokens"],
-                "outputTokens": self.used["output_tokens"], "exhausted": self.exhausted}
+                "outputTokens": self.used["output_tokens"], "exhausted": self.exhausted, "main_phase_stop": self.soft}
 
 
 class Stop(RuntimeError):
@@ -342,6 +427,10 @@ Work like a scientist, and decide your own path:
   Look for issues the objective did not mention.
 - Prefer cheap, decisive experiments (run_both on a targeted input) before expensive ones; reuse fresh evidence instead of repeating it.
 - Delegate to a specialist (consult_specialist) only when its expertise is genuinely needed.
+- Use targeted_experiments to test the boundaries and flag combinations of the conditions you suspect, and coverage_gaps to see what
+  remains untested. Before you conclude, check coverage_gaps for every candidate you investigated.
+- Keep defects and observations apart. A migration defect needs a reproduced behavioural difference; an inherited or policy defect needs
+  the approved policy and the policy engine's result; a test-suite weakness or a recommendation is an observation, not a defect.
 - Report each defect or risk with report_finding. A deterministic Evidence Court validates it: cite real run ids, real line numbers
   and rule ids, and only observed values copied from tool results. If the court rejects a finding, fix it or withdraw it.
 - Equality on tested inputs is not proof of correctness. Matching the legacy program is not proof of business correctness: use an
@@ -362,11 +451,16 @@ SPECIALISTS = {
                                 "migration strategy.", ["project_overview", "business_rules", "generate_modern_code", "input_layout"]),
     "adversarial_verifier": ("Adversarial Verification Agent: try hard to DISPROVE that the candidate matches the original. Design boundary "
                              "and precision inputs, run them, then use differential, bug hunt, symbolic or mutation tools when justified.",
-                             ["input_layout", "business_rules", "read_source", "run_both", "differential", "bug_hunt", "symbolic_check", "mutation_test", "adaptive_tests"]),
+                             ["input_layout", "business_rules", "read_source", "run_both", "targeted_experiments", "coverage_gaps", "differential", "bug_hunt", "symbolic_check", "mutation_test", "adaptive_tests"]),
     "self_healing_engineer": ("Self-Healing Engineer: find the root cause of a confirmed difference and propose a minimal repair; check the "
                               "proposal's independent verification evidence. Never accept it.", ["read_source", "evidence", "propose_repair", "run_both"]),
     "security_investigator": ("Security Investigator: run the scanner, read the flagged code and separate confirmed findings from suspected "
                               "patterns. Never reveal secret values.", ["security_scan", "read_source"]),
+    "blind_spot_reviewer": ("Blind-Spot Reviewer: independently review what has NOT been investigated. Start from coverage_gaps and the source, not from "
+                            "earlier conclusions. Identify unexplored high-risk conditions, premature conclusions and contradictory evidence; run "
+                            "targeted_experiments or run_both for the most significant gaps; propose alternative hypotheses. Report concrete gaps, the "
+                            "experiments you ran with their run ids, and what remains untested.",
+                            ["coverage_gaps", "read_source", "business_rules", "input_layout", "targeted_experiments", "run_both", "evidence", "policy_check"]),
     "independent_auditor": ("Independent Auditor: challenge a conclusion. Look for contrary evidence, alternative explanations, stale or "
                             "irrelevant evidence, numeric-semantics explanations and missing information. Run experiments if needed.",
                             ["evidence", "read_source", "business_rules", "run_both", "policy_check", "input_layout"]),
@@ -392,7 +486,7 @@ class Investigation:
         if unsupported:
             out["unsupported"] = unsupported
         s = json.dumps(out, default=str)
-        return s if len(s) < 9000 else s[:9000] + "…(truncated)"
+        return s if len(s) < 5000 else s[:5000] + "…(truncated; full evidence is stored, use the evidence tool with its id)"
 
     def call(self, actor: str, name: str, args: dict, fn):
         self.check()
@@ -515,9 +609,20 @@ class Investigation:
                           evidence=[f"artifact:{c['artifact_id']}"], scope="deterministic translator output (not AI)")
 
         def _run(file_id: int, candidate: str, inputs: dict):
-            r = service.run_single(pid, int(file_id), candidate, {k: str(v) for k, v in (inputs or {}).items()}, None)
+            vals = {k: str(v) for k, v in (inputs or {}).items()}
+            _, prog = service._cobol(pid, int(file_id))
+            stdin = twin.encode(twin.input_layout(prog), vals)
+            _, sha, label = me.cand(int(file_id), candidate)
+            for old in db.q("SELECT id, result FROM runs WHERE project_id = ? AND kind = 'single' AND cobol_file_id = ? AND candidate = ? AND candidate_sha256 = ?"
+                            " ORDER BY id DESC LIMIT 60", (pid, int(file_id), label, sha)):
+                res = json.loads(old["result"])
+                if res.get("stdin") == stdin and not service.get_run(pid, old["id"])["stale"]:
+                    return me.env(True, {"run_id": old["id"], "match": res["match"], "diffs": res["diffs"], "stdin": stdin,
+                                         "original_stdout": res["original"]["stdout"][:900], "candidate_stdout": res["candidate"]["stdout"][:900]},
+                                  evidence=[f"run:{old['id']}"], scope="one input only", freshness="fresh (recorded, identical input)", reused=True)
+            r = service.run_single(pid, int(file_id), candidate, vals, None)
             return me.env(True, {"run_id": r["run_id"], "match": r["match"], "diffs": r["diffs"], "stdin": r["stdin"],
-                                 "original_stdout": r["original"]["stdout"][:1500], "candidate_stdout": r["candidate"]["stdout"][:1500]},
+                                 "original_stdout": r["original"]["stdout"][:900], "candidate_stdout": r["candidate"]["stdout"][:900]},
                           evidence=[f"run:{r['run_id']}"], scope="one input only", freshness="live")
 
         def _diff(file_id: int, candidate: str):
@@ -608,6 +713,20 @@ class Investigation:
                                      "diffs": _diffs(r["result"])[:12], "stdin": r["result"].get("stdin")}, evidence=[evidence_id], freshness="stale" if r["stale"] else "fresh")
             return me.env(False, error="evidence lookup supports run:<id>")
 
+        def _coverage(file_id: int, candidate: str):
+            mx = lzc.matrix(pid, int(file_id), candidate, me.iid)
+            rows = [r for r in mx["rules"] if r["crit"] == "high" or r["state"] in ("disproven", "missing")][:30]
+            return me.env(True, {**{k: mx[k] for k in ("candidate", "behavioural_runs", "formal", "mutation", "policy_checked", "gaps")}, "rules": rows},
+                          scope=mx["note"])
+
+        def _probe(file_id: int, candidate: str, rule_ids: list[str] | None = None):
+            cases = lzc.experiments(pid, int(file_id), rule_ids or None)
+            if not cases:
+                return me.env(False, unsupported="no source-derived experiments: the program reads no input or the rules have no comparable conditions")
+            r = lzc.run_experiments(pid, int(file_id), candidate, cases)
+            return me.env(True, {"run_id": r["run_id"], **r["summary"], "mismatches": [{"why": m["why"], "inputs": m["inputs"], "diffs": m["diffs"]} for m in r["mismatches"][:8]]},
+                          evidence=[f"run:{r['run_id']}"], scope="source-derived boundaries, condition combinations and numeric extremes; tested inputs only", freshness="live")
+
         def _hyp(statement: str, basis: str, experiment: str):
             now = db.now()
             with db.tx() as c:
@@ -677,9 +796,11 @@ class Investigation:
             "propose_repair": (_repair, "EXPENSIVE. Propose a minimal deterministic repair for a candidate with a confirmed defect; independently re-verified; never accepted automatically. Args: file_id, candidate."),
             "release_readiness": (_ready, "Evaluate release gates for a candidate (read-only). Args: file_id, candidate."),
             "evidence": (_evidence, "Look up stored evidence by id, e.g. run:12 (summary, diffs, freshness). Args: evidence_id."),
+            "coverage_gaps": (_coverage, "Deterministic coverage matrix for a program and candidate: per-rule evidence state, executed boundary values, policy/formal/mutation status, open hypotheses and the significant gaps still to investigate. Args: file_id, candidate."),
+            "targeted_experiments": (_probe, "Generate experiments from the parsed conditions (boundary values of each numeric comparison x combinations of the flags a rule depends on, plus numeric extremes) and run them on GnuCOBOL and the candidate in one isolated batch. Args: file_id, candidate, rule_ids (optional list; default the high-criticality decision rules)."),
             "propose_hypothesis": (_hyp, "Record a hypothesis before testing it. Args: statement, basis (what in source/evidence suggests it), experiment (how you will test it)."),
             "update_hypothesis": (_upd, "Resolve a hypothesis: status confirmed|rejected|refined|inconclusive, evidence_ids (e.g. ['run:5']), note."),
-            "report_finding": (_finding, "Report a finding for deterministic Evidence Court validation. Args: finding {title, claim_type: behavioral-mismatch|policy-violation|formal|source-observation|unsupported, severity: critical|high|medium|low, severity_reason, business_rule, cobol_file_id, cobol_line, candidate, candidate_line, root_cause, evidence_run_ids [int], observed {OUTPUT_KEY: {original, candidate}} copied from tool results, policy_assertion, business_consequence, proposed_solution, uncertainty}."),
+            "report_finding": (_finding, "Report a finding for deterministic Evidence Court validation. Defects (category 'defect') need evidence: behavioral-mismatch needs cited runs showing the difference (the court re-executes it); policy-violation needs a policy_check result; formal needs a solver result; unsupported needs a parser rejection. Recommendations, suspicions and test-suite weaknesses are category 'observation' (claim_type source-observation|test-weakness|recommendation) and are never counted as defects. Args: finding {title, category: defect|observation, claim_type: behavioral-mismatch|policy-violation|formal|unsupported|source-observation|test-weakness|recommendation, severity: critical|high|medium|low, severity_reason, business_rule, cobol_file_id, cobol_line, candidate, candidate_line, root_cause, evidence_run_ids [int], observed {OUTPUT_KEY: {original, candidate}} copied from tool results, policy_assertion, business_consequence, proposed_solution, uncertainty}."),
             "ask_clarification": (_clarify, "Pause the investigation and ask the user ONE business question that blocks a conclusion. Args: question."),
             "consult_specialist": (_consult, f"Delegate a focused task to a specialist agent: {', '.join(SPECIALISTS)}. Args: specialist, task."),
         }
@@ -713,7 +834,8 @@ class Investigation:
                 why = me.budget.spend("model_calls")
                 if why:
                     _event(me.iid, actor, "budget", f"model call refused: {why}")
-                    me.budget.exhausted = me.budget.exhausted or why
+                    if me.budget.scale == 1:
+                        me.budget.exhausted = me.budget.exhausted or why
                     event.cancel = f"budget: {why}"
 
             def after(self, event):
@@ -756,8 +878,8 @@ class Investigation:
     def supervise(self, briefing: str) -> str:
         from strands import Agent
         from strands.tools.executors import SequentialToolExecutor
-        agent = Agent(model=self.model(), system_prompt=SUPERVISOR, tools=self.tools("chief"), hooks=self.hooks("chief"), callback_handler=None,
-                      tool_executor=SequentialToolExecutor(), conversation_manager=_window())
+        agent = self.chief = Agent(model=self.model(), system_prompt=SUPERVISOR, tools=self.tools("chief"), hooks=self.hooks("chief"), callback_handler=None,
+                                   tool_executor=SequentialToolExecutor(), conversation_manager=_window())
         try:
             return _clean(str(agent(briefing)))
         except Stop as e:
@@ -772,7 +894,7 @@ def _clean(text: str) -> str:
 
 def _window():
     from strands.agent.conversation_manager import SlidingWindowConversationManager
-    return SlidingWindowConversationManager(window_size=30, pin_first=1)  # bounded context; facts live in persisted memory
+    return SlidingWindowConversationManager(window_size=24, pin_first=1)  # bounded context; facts live in persisted memory
 
 
 def _table(name: str) -> bool:
@@ -805,6 +927,8 @@ def run_job(ctx: jobs.JobCtx, pid: str, params: dict) -> dict:
     status, summary = "completed", ""
     try:
         summary = me.supervise(_briefing(inv))
+        if not me.paused:
+            summary = me.complete(summary) or summary
         if me.paused:
             status = "awaiting-clarification"
         elif me.budget.exhausted:
@@ -825,6 +949,64 @@ def run_job(ctx: jobs.JobCtx, pid: str, params: dict) -> dict:
                       (status, summary[:20000], db.dumps(me.budget.snapshot()), db.now(), iid))
         _event(iid, "system", "end", f"{status} · {me.budget.snapshot()['tokens']} tokens · {me.budget.used['model_calls']} model calls · {me.budget.used['tool_calls']} tool calls")
     return {"investigation_id": iid, "status": status}
+
+
+def _gap_text(g: dict) -> str:
+    lines = [f"- unsupported program file {u['file_id']}: {u['blocker']}" for u in g["unsupported"]]
+    for x in g["pairs"]:
+        for y in x["gaps"]:
+            lines.append(f"- [{y['risk']}] file {x['file_id']} / {x['candidate']}: {y['gap']}")
+    return "\n".join(lines[:25]) or "- none"
+
+
+def _complete(self: Investigation, summary: str) -> str | None:
+    """Deterministic completion check, then (only if significant gaps remain and the reserve allows) one independent blind-spot
+    review and one follow-up turn of the chief. Unsupported programs are always reported explicitly."""
+    self.budget.unlock_reserve()
+    gaps = lzc.project_gaps(self.pid, self.iid)
+    _event(self.iid, "completion-check", "coverage", f"{len(gaps['significant'])} significant gap(s), {len(gaps['unsupported'])} unsupported program(s)",
+           {"gaps": gaps["pairs"], "unsupported": gaps["unsupported"]})
+    self._report_unsupported(gaps)
+    out = None
+    if gaps["significant"] and not self.budget.exhausted and getattr(self, "chief", None) is not None:
+        review = ""
+        if self.budget.spend("specialists") is None:
+            _event(self.iid, "completion-check", "delegation", "→ blind_spot_reviewer: significant coverage gaps remain", {"specialist": "blind_spot_reviewer"})
+            titles = [json.loads(r["payload"]).get("title") for r in db.q("SELECT payload FROM lz_findings WHERE inv_id = ?", (self.iid,))]
+            review = self.run_agent("blind_spot_reviewer", "Review these deterministic coverage gaps and test the most significant ones (at most three "
+                                    f"experiments).\nGaps:\n{_gap_text(gaps)}\nFindings reported so far (titles only): {titles[:10]}")
+            _event(self.iid, "blind_spot_reviewer", "report", review[:600], {"specialist": "blind_spot_reviewer"})
+        try:
+            out = _clean(str(self.chief("Completion check (deterministic, not model judgement). Significant gaps remain:\n" + _gap_text(gaps) +
+                                        (f"\n\nIndependent blind-spot review:\n{review[:3000]}" if review else "") +
+                                        "\n\nInvestigate the gaps that matter for the objective with targeted experiments, report any confirmed defect, "
+                                        "then give your final summary. If something stays untested, say so explicitly as incomplete coverage.")))
+        except Stop as e:
+            out = f"(stopped: {e})"
+    final = lzc.project_gaps(self.pid, self.iid)
+    _event(self.iid, "completion-check", "coverage", f"final: {len(final['significant'])} significant gap(s) remain", {"gaps": final["pairs"], "unsupported": final["unsupported"]})
+    if final["significant"]:
+        out = (out or summary) + "\n\nIncomplete coverage (deterministic check at completion):\n" + _gap_text(final)
+    return out
+
+
+def _report_unsupported(self: Investigation, gaps: dict):
+    have = {json.loads(r["payload"]).get("cobol_file_id") for r in db.q("SELECT payload FROM lz_findings WHERE inv_id = ? AND classification = 'unsupported'", (self.iid,))}
+    for u in gaps["unsupported"]:
+        if u["file_id"] in have:
+            continue
+        f = {"title": "Program is outside the supported COBOL subset: no behavioural or correctness claim is made", "category": "defect",
+             "claim_type": "unsupported", "cobol_file_id": u["file_id"], "severity": "high", "root_cause": str(u["blocker"])[:300],
+             "uncertainty": "Behaviour of this program and of any migration of it is unverified."}
+        verdict = court(self.pid, f)
+        with db.tx() as c:
+            fid_ = c.execute("INSERT INTO lz_findings (inv_id, payload, classification, court, actor, created_at) VALUES (?,?,?,?,?,?)",
+                             (self.iid, db.dumps(f), verdict["classification"], db.dumps(verdict), "completion-check", db.now())).lastrowid
+        _event(self.iid, "evidence-court", "court", f"F{fid_} {verdict['classification']}: {f['title']}", {"finding_id": fid_, **verdict})
+
+
+Investigation.complete = _complete
+Investigation._report_unsupported = _report_unsupported
 
 
 def _challenge(self: Investigation):

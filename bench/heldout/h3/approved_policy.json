@@ -1,0 +1,26 @@
+{
+  "policy_id": "RET-REFUND-2026-02",
+  "title": "Approved retail refund policy (synthetic, written independently of the legacy code)",
+  "approved_by": "Retail operations business owner (synthetic)",
+  "notes": "Names refer to input fields and KEY=VALUE outputs with '-' replaced by '_'.",
+  "assertions": [
+    {
+      "id": "REF-WINDOW-1",
+      "statement": "Purchases returned more than 30 days after purchase receive no refund.",
+      "when": "STATUS == 'OK' and IN_DAYS > 30",
+      "expect": "REFUND == 0"
+    },
+    {
+      "id": "REF-NEW-1",
+      "statement": "New items returned within 30 days are refunded in full.",
+      "when": "STATUS == 'OK' and IN_DAYS <= 30 and IN_COND == 'N'",
+      "expect": "REFUND == IN_PRICE"
+    },
+    {
+      "id": "REF-USED-1",
+      "statement": "Used items returned within 30 days are refunded less a 10% restocking fee.",
+      "when": "STATUS == 'OK' and IN_DAYS <= 30 and IN_COND == 'U'",
+      "expect": "REFUND == IN_PRICE - round2(IN_PRICE * 0.10)"
+    }
+  ]
+}

@@ -28,6 +28,32 @@ from rebirthbench_fixtures import load_case  # noqa: E402
 OBJECTIVE = ("Investigate this application, discover hidden business risks, modernize it, propose repairs for confirmed defects "
              "and determine whether it is ready for release.")
 OUT = ROOT / "docs" / "live"
+LEDGER = OUT / "spend-phase7.1.json"
+CAP_USD = float(os.environ.get("RP_BENCH_CAP_USD", "5.0"))  # Phase 7.1 extra inference budget
+
+
+def spent() -> float:
+    return json.loads(LEDGER.read_text(encoding="utf-8"))["total_usd"] if LEDGER.exists() else 0.0
+
+
+def charge(what: str, usage: dict):
+    p = config.LAZARUS_PRICES[config.LAZARUS_MODEL_ID]
+    usd = usage.get("inputTokens", 0) / 1000 * p["input"] + usage.get("outputTokens", 0) / 1000 * p["output"]
+    j = json.loads(LEDGER.read_text(encoding="utf-8")) if LEDGER.exists() else {"cap_usd": CAP_USD, "total_usd": 0.0, "items": []}
+    j["items"].append({"what": what, "usd": round(usd, 4), "inputTokens": usage.get("inputTokens", 0), "outputTokens": usage.get("outputTokens", 0)})
+    j["total_usd"] = round(j["total_usd"] + usd, 4)
+    OUT.mkdir(parents=True, exist_ok=True)
+    LEDGER.write_text(json.dumps(j, indent=1), encoding="utf-8")
+
+
+def afford(mode: str, what: str) -> bool:
+    """Conservative pre-check: the run's whole token budget at the input price plus 25k output tokens."""
+    p = config.LAZARUS_PRICES[config.LAZARUS_MODEL_ID]
+    worst = lazarus.BUDGETS[mode]["tokens"] / 1000 * p["input"] + 25 * p["output"] if mode in lazarus.BUDGETS else 0.03
+    ok = spent() + worst <= CAP_USD
+    if not ok:
+        print(f"SKIP {what}: spent ${spent():.2f} + worst case ${worst:.2f} would exceed the ${CAP_USD} cap", flush=True)
+    return ok
 
 
 def wait(pid: str, iid: int, timeout=3600) -> dict:
@@ -55,9 +81,12 @@ def compact(inv: dict) -> dict:
 
 
 def live(kind: str, mode: str, objective: str):
+    if not afford(mode, f"live {kind}"):
+        return None
     pid = service.create_demo(kind)["project_id"] if kind in ("wholesale", "payroll", "inventory") else load_case(kind)
     service.analyze(pid)
     inv = wait(pid, lazarus.start(pid, objective, mode)["id"])
+    charge(f"live {kind} {mode} #{inv['id']}", inv["usage"])
     out = compact(inv) | {"project": kind, "objective": objective, "mode": mode}
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / f"live-{kind}-{mode}-{inv['id']}.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
@@ -138,8 +167,9 @@ def score(case: str, gt: dict, findings: list[dict], counted) -> dict:
             "claims": len(claims)}
 
 
-def bench(cases: list[str], trials: int):
-    gt = json.loads((ROOT / "bench" / "ground_truth.json").read_text(encoding="utf-8"))["cases"]
+def bench(cases: list[str], trials: int, out_name: str = "rebirthbench.json"):
+    gt = {**json.loads((ROOT / "bench" / "ground_truth.json").read_text(encoding="utf-8"))["cases"],
+          **json.loads((ROOT / "bench" / "heldout_truth.json").read_text(encoding="utf-8"))["cases"]}
     rows = []
     for trial in range(trials):
         for case in cases:
@@ -156,10 +186,13 @@ def bench(cases: list[str], trials: int):
                     if v != "compliant":
                         fa.append({"title": f"policy {k}", "policy_classification": v, "observed_keys": []})
             row["A_deterministic"] = a | score(case, g, fa, lambda f: True)
+            if not afford("quick", f"{case} trial {trial + 1}"):
+                break
             # B: LLM-only
             pid = load_case(case)
             try:
                 b = llm_only(pid)
+                charge(f"B {case} t{trial + 1}", b["usage"])
                 row["B_llm_only"] = {k: b[k] for k in ("usage", "seconds", "supported")} | score(case, g, b["findings"], lambda f: True) | {"n_findings": len(b["findings"])}
             except Exception as e:  # noqa: BLE001
                 row["B_llm_only"] = {"error": str(e)[:300]}
@@ -168,19 +201,23 @@ def bench(cases: list[str], trials: int):
             service.analyze(pid) if g["supported"] else None
             t0 = time.perf_counter()
             inv = wait(pid, lazarus.start(pid, OBJECTIVE, "quick")["id"])
+            charge(f"C {case} t{trial + 1} #{inv['id']}", inv["usage"])
             c = compact(inv)
             counted = lambda f: f["classification"] in ("execution-confirmed", "formally-established", "source-supported") and f.get("claim") != "unsupported"  # noqa: E731
             row["C_lazarus"] = {"status": c["status"], "usage": c["usage"], "cost_usd": c["cost_usd"], "seconds": round(time.perf_counter() - t0, 1),
                                 "tool_sequence": c["tool_sequence"], "n_findings": len(c["findings"]),
                                 "evidence_validity": (sum(f["classification"] != "rejected" for f in c["findings"]) / len(c["findings"])) if c["findings"] else None,
                                 "unsupported_reported": any(f["classification"] == "unsupported" for f in c["findings"]),
+                                "observations": sum(f["classification"] == "observation" for f in c["findings"]),
+                                "suspected_or_inconclusive": sum(f["classification"] in ("suspected", "inconclusive", "stale") for f in c["findings"]),
+                                "rejected": sum(f["classification"] == "rejected" for f in c["findings"]),
                                 "findings": c["findings"], "summary": c["summary"][:1200]} | score(case, g, c["findings"], counted)
             rows.append(row)
             print(json.dumps({"case": case, "trial": trial + 1, "A": {k: row["A_deterministic"].get(k) for k in ("found", "defects", "false_positives")},
                               "B": {k: row["B_llm_only"].get(k) for k in ("found", "defects", "false_positives")},
                               "C": {k: row["C_lazarus"].get(k) for k in ("found", "defects", "false_positives", "status", "cost_usd")}}), flush=True)
             OUT.mkdir(parents=True, exist_ok=True)
-            (OUT / "rebirthbench.json").write_text(json.dumps({"objective": OBJECTIVE, "model": config.LAZARUS_MODEL_ID, "rows": rows}, indent=1), encoding="utf-8")
+            (OUT / out_name).write_text(json.dumps({"objective": OBJECTIVE, "model": config.LAZARUS_MODEL_ID, "rows": rows}, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":
@@ -188,4 +225,4 @@ if __name__ == "__main__":
         live(sys.argv[2], sys.argv[3], sys.argv[4])
     else:
         args = dict(zip(sys.argv[2::2], sys.argv[3::2]))
-        bench(args.get("--cases", "c1,c2,c3,c4,c5").split(","), int(args.get("--trials", "1")))
+        bench(args.get("--cases", "c1,c2,c3,c4,c5").split(","), int(args.get("--trials", "1")), args.get("--out", "rebirthbench.json"))

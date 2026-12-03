@@ -37,6 +37,7 @@ MAP = [  # (path prefix, test modules)
     ("scripts/verify_passport.py", ["test_phase2_flows.py"]),
     # Phase 7 agent-tool and evidence-contract regressions (Evidence Court, budgets, permissions, isolation)
     ("backend/app/lazarus.py", ["test_lazarus.py"]),
+    ("backend/app/lazarus_coverage.py", ["test_lazarus.py"]),
     ("backend/app/jobs.py", ["test_lazarus.py", "test_phase3.py"]),
     ("backend/app/public.py", ["test_public_demo.py", "test_lazarus.py"]),
     ("bench/", ["test_lazarus.py"]),

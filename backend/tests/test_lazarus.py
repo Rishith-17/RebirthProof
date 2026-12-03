@@ -7,6 +7,10 @@ from fastapi.testclient import TestClient
 
 from app import config, db, lazarus, service
 from conftest import needs_docker
+import sys as _sys  # noqa: E402
+from pathlib import Path as _Path  # noqa: E402
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2] / "scripts"))
+from rebirthbench_fixtures import load_case  # noqa: E402
 
 
 def _inv(pid: str, mode: str = "quick", **limits) -> lazarus.Investigation:
@@ -45,7 +49,10 @@ def test_court_rejects_invented_evidence_and_bad_citations():
     assert lazarus.court(pid, {**base, "cobol_line": 9999})["classification"] == "rejected"
     assert lazarus.court(pid, {**base, "business_rule": "BR-999"})["classification"] == "rejected"
     assert lazarus.court(pid, {**base, "cobol_line": 20})["classification"] == "rejected"  # outside BR-012's source span
-    assert lazarus.court(pid, {**base, "cobol_line": 90})["classification"] == "source-supported"  # citation only, no execution
+    assert lazarus.court(pid, {**base, "cobol_line": 90})["classification"] == "suspected"  # a migration defect needs an execution
+    obs = {**base, "claim_type": "source-observation", "cobol_line": 90}
+    assert lazarus.court(pid, obs)["classification"] == "observation"  # recommendations are never defects
+    assert lazarus.court(pid, {**base, "category": "observation", "cobol_line": 90})["classification"] == "observation"
     assert lazarus.court(pid, {**base, "cobol_file_id": 424242})["classification"] == "rejected"
 
 
@@ -86,7 +93,10 @@ def test_budgets_refuse_tool_calls_and_expensive_experiments():
     assert "BUDGET" in json.loads(t["differential"](file_id=cob, candidate=f"file:{faulty}"))["error"]  # expensive budget 0
     json.loads(t["business_rules"](file_id=cob))
     out = json.loads(t["input_layout"](file_id=cob))
-    assert not out["ok"] and "tool_calls budget exhausted" in out["error"]
+    assert not out["ok"] and "tool_calls budget exhausted" in out["error"]  # 3 * (1 - RESERVE) = 2.25 in the main phase
+    inv.budget.unlock_reserve()
+    assert json.loads(t["input_layout"](file_id=cob))["ok"]  # the reserve is available to the completion phase only
+    assert "BUDGET" in json.loads(t["input_layout"](file_id=cob))["error"]
 
 
 def test_tools_are_bound_to_one_project_and_hypotheses_need_evidence():
@@ -182,3 +192,60 @@ def test_cancellation_is_reported_as_cancelled_even_when_wrapped(monkeypatch):
     with pytest.raises(lazarus.jobs.Cancelled):
         lazarus.run_job(ctx, pid, {"investigation_id": inv.iid})
     assert lazarus.get(pid, inv.iid)["status"] == "cancelled"
+
+
+def test_coverage_matrix_and_experiments_come_from_parsed_conditions(monkeypatch):
+    from app import lazarus_coverage as lzc
+    pid, cob, faulty = demo()
+    cases = lzc.experiments(pid, cob, ["BR-012"])
+    qty = {c["inputs"]["IN-QTY"] for c in cases}
+    assert {"99", "100", "101"} <= qty  # boundaries of IN-QTY >= 100, derived from the parsed rule
+    mx = lzc.matrix(pid, cob, f"file:{faulty}")
+    assert not mx["behavioural_runs"] and mx["gaps"][0]["gap"] == "candidate has no behavioural evidence at all"
+    assert any(r["rule"] == "BR-012" and r["boundaries"] == ["IN-QTY100:0/3"] for r in mx["rules"])
+
+
+@needs_docker
+def test_targeted_experiments_find_the_boundary_and_count_as_evidence():
+    from app import lazarus_coverage as lzc
+    pid, cob, faulty = demo()
+    r = lzc.run_experiments(pid, cob, f"file:{faulty}", lzc.experiments(pid, cob, ["BR-012"]))
+    assert r["summary"]["mismatches"] > 0 and all(m["inputs"]["IN-QTY"] == "100" for m in r["mismatches"])
+    mx = lzc.matrix(pid, cob, f"file:{faulty}")
+    assert any(x["rule"] == "BR-012" and x["boundaries"] == ["IN-QTY100:3/3"] for x in mx["rules"])
+    m = r["mismatches"][0]
+    f = {"claim_type": "behavioral-mismatch", "cobol_file_id": cob, "candidate": f"file:{faulty}", "business_rule": "BR-012", "evidence_run_ids": [r["run_id"]],
+         "observed": {d["key"]: {"original": d["original"], "candidate": d["candidate"]} for d in m["diffs"][:1]}}
+    v = lazarus.court(pid, f)
+    assert v["classification"] == "execution-confirmed" and v["reproduction_run"]  # the court reproduced it independently
+
+
+def test_test_weakness_requires_a_surviving_mutant():
+    pid, cob, _ = demo()
+    v = lazarus.court(pid, {"claim_type": "test-weakness", "cobol_file_id": cob, "candidate": "generated:python", "business_rule": "BR-012"})
+    assert v["classification"] == "observation" and v["verified"] is False
+
+
+def test_policy_claims_need_an_authoritative_policy():
+    pid, cob, faulty = demo()  # wholesale has no approved policy
+    v = lazarus.court(pid, {"claim_type": "policy-violation", "cobol_file_id": cob, "candidate": f"file:{faulty}", "policy_assertion": "X"})
+    assert v["classification"] == "rejected" and v["reason"] == "no authoritative policy"
+
+
+def test_unsupported_programs_are_reported_by_the_completion_check(monkeypatch):
+    pid = load_case("c5")
+    service.analyze(pid)
+    inv = _inv(pid)
+    monkeypatch.setattr(lazarus.Investigation, "run_agent", lambda self, s, t: "not called")
+    inv.complete("summary")  # no chief agent: deterministic part only
+    rows = lazarus.get(pid, inv.iid)["findings"]
+    assert [f["classification"] for f in rows] == ["unsupported"] and rows[0]["actor"] == "completion-check"
+    inv.complete("again")
+    assert len(lazarus.get(pid, inv.iid)["findings"]) == 1  # not duplicated
+
+
+def test_prompts_and_tools_carry_no_benchmark_knowledge():
+    import inspect
+    text = lazarus.SUPERVISOR + json.dumps({k: v[0] for k, v in lazarus.SPECIALISTS.items()}) + inspect.getsource(lazarus)
+    for leak in ("ground_truth", "heldout_truth", "SHIPCHG", "ACCRUAL", "COMMSN", "LATEFEE", "LEDGRPT", "LOYALTY", "TAXBAND", "REFUND", "PROMODSC"):
+        assert leak not in text

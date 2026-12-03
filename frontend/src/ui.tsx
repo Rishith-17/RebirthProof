@@ -51,6 +51,7 @@ export const EVIDENCE: Record<string, { tone: Tone; label: string; meaning: stri
   "execution-confirmed": { tone: "bad", label: "execution-confirmed", meaning: "The Evidence Court found the stated difference in real GnuCOBOL vs candidate executions." },
   "formally-established": { tone: "ok", label: "formally established", meaning: "Bounded Z3 result for this exact candidate, within the declared domain and assumptions." },
   rejected: { tone: "neutral", label: "rejected", meaning: "The Evidence Court rejected it: invalid citation, missing or contradicting evidence." },
+  observation: { tone: "neutral", label: "observation", meaning: "Recommendation or test-suite note. Kept visible, never counted as a defect." },
   inconclusive: { tone: "warn", label: "inconclusive", meaning: "Evidence did not reproduce or was insufficient." },
 };
 export function Evidence({ state }: { state: string }) {
