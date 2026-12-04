@@ -4,6 +4,28 @@
 
 ![Resurrection Studio](docs/screenshots/07b-resurrection-studio-1920.png)
 
+## AI agents: Lazarus Intelligence
+
+![Lazarus Intelligence](docs/screenshots/10-lazarus-intelligence-1920.png)
+
+Give it one objective, for example *"Is the migrated payroll correct for the business?"*. A live Amazon Bedrock model (`deepseek.v3.2`) then runs a multi-agent investigation (`backend/app/lazarus.py`, built on Strands Agents):
+
+- **Chief Investigator** plans the work, writes hypotheses *before* experimenting, and delegates to on-demand **specialist agents**.
+- The agents call **real tools**: GnuCOBOL and candidate executions, differential runs, counterexample hunts, Z3, mutation testing and the policy engine.
+- Findings go to a **deterministic Evidence Court**. It checks every cited rule, source line and observed value against stored executions and re-runs the mismatch independently. Model agreement never counts as evidence.
+- An **Independent Auditor** agent can challenge any finding, and the court re-executes it.
+- Hard budgets (model calls, tool calls, tokens, time) are enforced in code. Agents get no shell, filesystem, credential or approval access.
+
+Recorded live run (4 Dec 2026, synthetic payroll sample): 75 tool calls in 1,064 s, two of the model's own hypotheses rejected by experiment, an inherited legacy defect (overtime 1.2× vs policy 1.5×) and a migration defect (night premium 33.75 → 0.00) confirmed, app-estimated cost $0.87.
+
+RebirthBench Phase 7.1 (9 synthetic cases, single trials): false defect claims **Lazarus 0**, deterministic baseline 3, same model reading source only 33. Defects found (of 7 seeded): Lazarus 4, deterministic 5, source-only 2. Details and misses: [docs/REBIRTHBENCH.md](docs/REBIRTHBENCH.md), [docs/AGENTS.md](docs/AGENTS.md).
+
+Enable it (needs your own AWS account with Bedrock access to `deepseek.v3.2`; credentials come from the normal AWS credential chain):
+```powershell
+$env:RP_LAZARUS_MODEL_ID="deepseek.v3.2"; $env:RP_LAZARUS_REGION="ap-south-1"
+```
+Without it, every deterministic feature below still works.
+
 ## Problem and solution
 
 Legacy COBOL still runs billing, payroll and inventory. Migrations fail quietly: a `>` that should be `>=`, a rounding rule, a policy defect the old system always had. Code review and AI translation cannot show that the new system behaves like the old one.
@@ -137,7 +159,7 @@ PASS means integrity and reproducibility only. It is not a correctness certifica
 Give one objective, and a live Bedrock model plans and runs the investigation:
 - A Chief Investigator delegates to on-demand specialists. They record hypotheses and run real experiments: GnuCOBOL vs candidate executions, differential, hunt, Z3, mutation and the policy engine.
 - Findings are proposed to a **deterministic Evidence Court**. Only real artifacts can make a finding `execution-confirmed` or `formally-established`; agreement between models never counts as evidence.
-- On a small blind benchmark (8 case-runs) it found 6 of 7 seeded defects with 2 false positives. Reading source with the same model found 3 of 7, with 19 false positives.
+- Current results (RebirthBench Phase 7.1) are summarised under [AI agents](#ai-agents-lazarus-intelligence) above.
 
 See [docs/AGENTS.md](docs/AGENTS.md) and [docs/REBIRTHBENCH.md](docs/REBIRTHBENCH.md). To enable it:
 
@@ -147,7 +169,7 @@ $env:AWS_PROFILE="default"; $env:RP_LAZARUS_MODEL_ID="deepseek.v3.2"; $env:RP_LA
 
 ## Optional AI
 
-Bedrock assistance (rule explanations, grounded answers, repair suggestions and a tool-using investigator) is optional and advisory. Its output is schema-validated, cached and never merged into generated code. With no `RP_BEDROCK_MODEL_ID`, the app runs fully deterministically. Live AI has not been verified in this release; see [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md).
+Bedrock assistance (rule explanations, grounded answers, repair suggestions and a tool-using investigator) is optional and advisory. Its output is schema-validated, cached and never merged into generated code. With no `RP_BEDROCK_MODEL_ID`, the app runs fully deterministically. This assistant (`backend/app/ai.py`) was not live-verified in v1.0.0 (see [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md)); Lazarus Intelligence was run live, as recorded above.
 
 ## Built with Kiro
 
