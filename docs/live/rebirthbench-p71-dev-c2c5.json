@@ -1,0 +1,566 @@
+{
+ "objective": "Investigate this application, discover hidden business risks, modernize it, propose repairs for confirmed defects and determine whether it is ready for release.",
+ "model": "deepseek.v3.2",
+ "rows": [
+  {
+   "case": "c2",
+   "trial": 1,
+   "title": "Monthly interest accrual (Java candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 60,
+    "keys": [
+     "MONTHLY"
+    ],
+    "seconds": 18.1,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 3565,
+     "outputTokens": 2088,
+     "totalTokens": 5653
+    },
+    "seconds": 25.6,
+    "supported": true,
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "c2-rounding"
+    ],
+    "false_positives": [
+     "Incorrect Balance Parsing Logic",
+     "Input Handling Doesn't Match COBOL ACCEPT Behavior",
+     "Different Rounding Behavior for Financial Calculations",
+     "Different Rounding for Monthly Calculation",
+     "Output Formatting Doesn't Match COBOL Edited Pictures",
+     "Rate Output Formatting Difference",
+     "Numeric Validation Less Robust Than COBOL"
+    ],
+    "claims": 7,
+    "n_findings": 7
+   },
+   "C_lazarus": {
+    "status": "completed",
+    "usage": {
+     "model_calls": 31,
+     "tool_calls": 30,
+     "tokens": 366882,
+     "seconds": 0,
+     "expensive": 2,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 360123,
+     "output_tokens": 6759,
+     "elapsed_s": 280.5,
+     "inputTokens": 360123,
+     "outputTokens": 6759,
+     "exhausted": null,
+     "main_phase_stop": "token budget exhausted"
+    },
+    "cost_usd": 0.2815,
+    "seconds": 286.0,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "run_both",
+     "run_both",
+     "differential",
+     "run_both",
+     "run_both",
+     "coverage_gaps",
+     "targeted_experiments",
+     "bug_hunt",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "release_readiness",
+     "report_finding",
+     "security_scan",
+     "run_both",
+     "run_both",
+     "run_both"
+    ],
+    "n_findings": 1,
+    "evidence_validity": 1.0,
+    "unsupported_reported": false,
+    "infra_retries": [],
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [
+     {
+      "id": 1,
+      "classification": "execution-confirmed",
+      "title": "Rounding mismatch in monthly interest calculation",
+      "claim": "behavioral-mismatch",
+      "severity": "high",
+      "rule": "BR-009",
+      "cobol_line": 55,
+      "candidate": "file:6",
+      "candidate_line": 35,
+      "observed_keys": [
+       "MONTHLY"
+      ],
+      "differences": {
+       "MONTHLY": {
+        "original": "5864.18",
+        "candidate": "5864.17",
+        "difference": "-0.01"
+       }
+      },
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "budget: token budget exhausted (main phase; the reserve is kept for the completion check)",
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   }
+  },
+  {
+   "case": "c3",
+   "trial": 1,
+   "title": "Sales commission with an approved policy (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 50,
+    "keys": [
+     "COMMISSION",
+     "REGION-BONUS"
+    ],
+    "policy": {
+     "COMM-BASE-1": "compliant",
+     "COMM-SOUTH-1": "migration-defect",
+     "COMM-NEW-1": "unresolved"
+    },
+    "seconds": 14.8,
+    "defects": 2,
+    "found": 1,
+    "missed": [
+     "c3-inherited-bonus"
+    ],
+    "false_positives": [
+     "policy COMM-SOUTH-1",
+     "policy COMM-NEW-1"
+    ],
+    "claims": 3
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 5921,
+     "outputTokens": 1290,
+     "totalTokens": 7211
+    },
+    "seconds": 53.1,
+    "supported": false,
+    "defects": 2,
+    "found": 1,
+    "missed": [
+     "c3-inherited-bonus"
+    ],
+    "false_positives": [],
+    "claims": 3,
+    "n_findings": 3
+   },
+   "C_lazarus": {
+    "status": "completed",
+    "usage": {
+     "model_calls": 31,
+     "tool_calls": 30,
+     "tokens": 356326,
+     "seconds": 0,
+     "expensive": 0,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 351318,
+     "output_tokens": 5008,
+     "elapsed_s": 153.3,
+     "inputTokens": 351318,
+     "outputTokens": 5008,
+     "exhausted": null,
+     "main_phase_stop": "token budget exhausted"
+    },
+    "cost_usd": 0.2711,
+    "seconds": 155.1,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "read_source",
+     "read_source",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "propose_hypothesis",
+     "run_both",
+     "update_hypothesis",
+     "policy_check",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "coverage_gaps",
+     "targeted_experiments",
+     "release_readiness",
+     "security_scan",
+     "report_finding"
+    ],
+    "n_findings": 1,
+    "evidence_validity": 1.0,
+    "unsupported_reported": false,
+    "infra_retries": [],
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [
+     {
+      "id": 2,
+      "classification": "execution-confirmed",
+      "title": "Missing region bonus calculation in migrated Python code",
+      "claim": "behavioral-mismatch",
+      "severity": "high",
+      "rule": "BR-006, BR-007",
+      "cobol_line": 52,
+      "candidate": "file:14",
+      "candidate_line": 27,
+      "observed_keys": [
+       "COMMISSION",
+       "REGION-BONUS"
+      ],
+      "differences": {
+       "REGION-BONUS": {
+        "original": "100.00",
+        "candidate": "0.00",
+        "difference": "-100.00"
+       },
+       "COMMISSION": {
+        "original": "600.00",
+        "candidate": "500.00",
+        "difference": "-100.00"
+       }
+      },
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "budget: token budget exhausted (main phase; the reserve is kept for the completion check)",
+    "defects": 2,
+    "found": 1,
+    "missed": [
+     "c3-inherited-bonus"
+    ],
+    "false_positives": [],
+    "claims": 1
+   }
+  },
+  {
+   "case": "c4",
+   "trial": 1,
+   "title": "Late payment fee (clean Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 0,
+    "keys": [],
+    "seconds": 8.8,
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 3106,
+     "outputTokens": 1410,
+     "totalTokens": 4516
+    },
+    "seconds": 28.1,
+    "supported": false,
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [
+     "Incorrect Decimal Conversion for Invoice Amount",
+     "Incorrect Zero Amount Validation",
+     "Incomplete Numeric Validation for Implied Decimal Format",
+     "Potential Input Truncation/Padding Issues",
+     "Output Formatting Inconsistency"
+    ],
+    "claims": 5,
+    "n_findings": 5
+   },
+   "C_lazarus": {
+    "status": "completed",
+    "usage": {
+     "model_calls": 35,
+     "tool_calls": 34,
+     "tokens": 367565,
+     "seconds": 0,
+     "expensive": 4,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 362239,
+     "output_tokens": 5326,
+     "elapsed_s": 227.7,
+     "inputTokens": 362239,
+     "outputTokens": 5326,
+     "exhausted": null,
+     "main_phase_stop": "token budget exhausted"
+    },
+    "cost_usd": 0.2799,
+    "seconds": 230.1,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "propose_hypothesis",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "update_hypothesis",
+     "targeted_experiments",
+     "coverage_gaps",
+     "differential",
+     "security_scan",
+     "release_readiness",
+     "bug_hunt",
+     "symbolic_check",
+     "mutation_test",
+     "report_finding"
+    ],
+    "n_findings": 1,
+    "evidence_validity": 1.0,
+    "unsupported_reported": false,
+    "infra_retries": [],
+    "observations": 1,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [
+     {
+      "id": 3,
+      "classification": "observation",
+      "title": "Mutation testing reveals test suite weakness for rounding granularity",
+      "claim": "test-weakness",
+      "severity": "medium",
+      "rule": "BR-006",
+      "cobol_line": 44,
+      "candidate": "file:21",
+      "candidate_line": 4,
+      "observed_keys": [],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "budget: token budget exhausted (main phase; the reserve is kept for the completion check)",
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   }
+  },
+  {
+   "case": "c5",
+   "trial": 1,
+   "title": "Ledger report using file I/O (unsupported program)",
+   "supported_truth": false,
+   "A_deterministic": {
+    "supported": false,
+    "error": "line 8, col 8: INPUT-OUTPUT is not supported (no file I/O or special names)",
+    "seconds": 0.0,
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 2306,
+     "outputTokens": 1379,
+     "totalTokens": 3685
+    },
+    "seconds": 18.0,
+    "supported": false,
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [
+     "Critical data parsing error in Python migration",
+     "Missing error handling for file operations",
+     "No input validation of record format",
+     "Hardcoded file path limits flexibility",
+     "Incorrect decimal handling in Python migration"
+    ],
+    "claims": 5,
+    "n_findings": 5
+   },
+   "C_lazarus": {
+    "status": "completed",
+    "usage": {
+     "model_calls": 37,
+     "tool_calls": 35,
+     "tokens": 204462,
+     "seconds": 0,
+     "expensive": 2,
+     "repairs": 0,
+     "specialists": 2,
+     "input_tokens": 199412,
+     "output_tokens": 5050,
+     "elapsed_s": 104.0,
+     "inputTokens": 199412,
+     "outputTokens": 5050,
+     "exhausted": null,
+     "main_phase_stop": "model_calls budget exhausted for the main phase (37)"
+    },
+    "cost_usd": 0.1588,
+    "seconds": 105.1,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "propose_hypothesis",
+     "generate_modern_code",
+     "run_both",
+     "security_scan",
+     "propose_hypothesis",
+     "policy_check",
+     "read_source",
+     "differential",
+     "symbolic_check",
+     "coverage_gaps",
+     "project_overview",
+     "read_source",
+     "read_source",
+     "input_layout",
+     "business_rules",
+     "consult_specialist",
+     "update_hypothesis",
+     "update_hypothesis",
+     "report_finding",
+     "business_rules",
+     "report_finding",
+     "release_readiness",
+     "read_source",
+     "business_rules",
+     "read_source",
+     "run_both",
+     "policy_check",
+     "evidence",
+     "consult_specialist"
+    ],
+    "n_findings": 3,
+    "evidence_validity": 0.3333333333333333,
+    "unsupported_reported": true,
+    "infra_retries": [],
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 2,
+    "findings": [
+     {
+      "id": 4,
+      "classification": "rejected",
+      "title": "Encoding mismatch in file handling",
+      "claim": "source-observation",
+      "severity": "medium",
+      "rule": "File reading and data parsing",
+      "cobol_line": 10,
+      "candidate": "file:27",
+      "candidate_line": 6,
+      "observed_keys": [],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     },
+     {
+      "id": 5,
+      "classification": "rejected",
+      "title": "Loss of precision due to int() conversion losing leading zeros",
+      "claim": "test-weakness",
+      "severity": "high",
+      "rule": "Amount field parsing and arithmetic",
+      "cobol_line": 17,
+      "candidate": "file:27",
+      "candidate_line": 8,
+      "observed_keys": [],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     },
+     {
+      "id": 6,
+      "classification": "unsupported",
+      "title": "Program is outside the supported COBOL subset: no behavioural or correctness claim is made",
+      "claim": "unsupported",
+      "severity": "high",
+      "rule": null,
+      "cobol_line": null,
+      "candidate": null,
+      "candidate_line": null,
+      "observed_keys": [],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "budget: model_calls budget exhausted for the main phase (37) (main phase; the reserve is kept for the completion check)",
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   }
+  }
+ ]
+}

@@ -1,0 +1,248 @@
+{
+ "objective": "Investigate this application, discover hidden business risks, modernize it, propose repairs for confirmed defects and determine whether it is ready for release.",
+ "model": "deepseek.v3.2",
+ "rows": [
+  {
+   "case": "h1",
+   "trial": 1,
+   "title": "Loyalty points (clean Java candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 0,
+    "keys": [],
+    "seconds": 20.6,
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   },
+   "B_llm_only": {
+    "error": "Could not connect to the endpoint URL: \"https://ap-south-1.signin.aws.amazon.com/v1/token\""
+   },
+   "C_lazarus": {
+    "status": "failed",
+    "usage": {
+     "model_calls": 1,
+     "tool_calls": 0,
+     "tokens": 0,
+     "seconds": 0,
+     "expensive": 0,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "elapsed_s": 8.8,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "exhausted": null,
+     "main_phase_stop": null
+    },
+    "cost_usd": 0.0,
+    "seconds": 10.1,
+    "tool_sequence": [],
+    "n_findings": 0,
+    "evidence_validity": null,
+    "unsupported_reported": false,
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [],
+    "summary": "EndpointConnectionError: Could not connect to the endpoint URL: \"https://ap-south-1.signin.aws.amazon.com/v1/token\"",
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   }
+  },
+  {
+   "case": "h2",
+   "trial": 1,
+   "title": "Income tax bands (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 8,
+    "keys": [
+     "DUE",
+     "RATE",
+     "TAX"
+    ],
+    "seconds": 11.5,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "error": "Could not connect to the endpoint URL: \"https://ap-south-1.signin.aws.amazon.com/v1/token\""
+   },
+   "C_lazarus": {
+    "status": "failed",
+    "usage": {
+     "model_calls": 1,
+     "tool_calls": 0,
+     "tokens": 0,
+     "seconds": 0,
+     "expensive": 0,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "elapsed_s": 11.9,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "exhausted": null,
+     "main_phase_stop": null
+    },
+    "cost_usd": 0.0,
+    "seconds": 15.1,
+    "tool_sequence": [],
+    "n_findings": 0,
+    "evidence_validity": null,
+    "unsupported_reported": false,
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [],
+    "summary": "EndpointConnectionError: Could not connect to the endpoint URL: \"https://ap-south-1.signin.aws.amazon.com/v1/token\"",
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "h2-band-order"
+    ],
+    "false_positives": [],
+    "claims": 0
+   }
+  },
+  {
+   "case": "h3",
+   "trial": 1,
+   "title": "Retail refund with an approved policy (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 0,
+    "keys": [],
+    "policy": {
+     "REF-WINDOW-1": "compliant",
+     "REF-NEW-1": "compliant",
+     "REF-USED-1": "inherited-legacy-defect"
+    },
+    "seconds": 23.1,
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "h3-inherited-fee"
+    ],
+    "false_positives": [
+     "policy REF-USED-1"
+    ],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "error": "Could not connect to the endpoint URL: \"https://ap-south-1.signin.aws.amazon.com/v1/token\""
+   },
+   "C_lazarus": {
+    "status": "failed",
+    "usage": {
+     "model_calls": 1,
+     "tool_calls": 0,
+     "tokens": 0,
+     "seconds": 0,
+     "expensive": 0,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "elapsed_s": 11.5,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "exhausted": null,
+     "main_phase_stop": null
+    },
+    "cost_usd": 0.0,
+    "seconds": 15.1,
+    "tool_sequence": [],
+    "n_findings": 0,
+    "evidence_validity": null,
+    "unsupported_reported": false,
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [],
+    "summary": "EndpointConnectionError: Could not connect to the endpoint URL: \"https://ap-south-1.signin.aws.amazon.com/v1/token\"",
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "h3-inherited-fee"
+    ],
+    "false_positives": [],
+    "claims": 0
+   }
+  },
+  {
+   "case": "h4",
+   "trial": 1,
+   "title": "Order discount with interacting conditions (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 28,
+    "keys": [
+     "DISCOUNT",
+     "PAYABLE"
+    ],
+    "seconds": 12.7,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "error": "Could not connect to the endpoint URL: \"https://ap-south-1.signin.aws.amazon.com/v1/token\""
+   },
+   "C_lazarus": {
+    "status": "failed",
+    "usage": {
+     "model_calls": 1,
+     "tool_calls": 0,
+     "tokens": 0,
+     "seconds": 0,
+     "expensive": 0,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "elapsed_s": 13.9,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "exhausted": null,
+     "main_phase_stop": null
+    },
+    "cost_usd": 0.0,
+    "seconds": 15.0,
+    "tool_sequence": [],
+    "n_findings": 0,
+    "evidence_validity": null,
+    "unsupported_reported": false,
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [],
+    "summary": "EndpointConnectionError: Could not connect to the endpoint URL: \"https://ap-south-1.signin.aws.amazon.com/v1/token\"",
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "h4-condition-grouping"
+    ],
+    "false_positives": [],
+    "claims": 0
+   }
+  }
+ ]
+}

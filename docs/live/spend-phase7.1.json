@@ -1,0 +1,198 @@
+{
+ "cap_usd": 5.0,
+ "total_usd": 3.111,
+ "items": [
+  {
+   "what": "B c1 t1",
+   "usd": 0.0067,
+   "inputTokens": 3920,
+   "outputTokens": 1691
+  },
+  {
+   "what": "C c1 t1 #1",
+   "usd": 0.2775,
+   "inputTokens": 362947,
+   "outputTokens": 4015
+  },
+  {
+   "what": "B c2 t1",
+   "usd": 0.006,
+   "inputTokens": 3548,
+   "outputTokens": 1526
+  },
+  {
+   "what": "C c2 t1 #2",
+   "usd": 0.1467,
+   "inputTokens": 190974,
+   "outputTokens": 2401
+  },
+  {
+   "what": "C c3 t1 #3",
+   "usd": 0.0,
+   "inputTokens": 0,
+   "outputTokens": 0
+  },
+  {
+   "what": "C c4 t1 #4",
+   "usd": 0.0,
+   "inputTokens": 0,
+   "outputTokens": 0
+  },
+  {
+   "what": "C c5 t1 #5",
+   "usd": 0.0,
+   "inputTokens": 0,
+   "outputTokens": 0
+  },
+  {
+   "what": "C h1 t1 #1",
+   "usd": 0.0,
+   "inputTokens": 0,
+   "outputTokens": 0
+  },
+  {
+   "what": "C h2 t1 #2",
+   "usd": 0.0,
+   "inputTokens": 0,
+   "outputTokens": 0
+  },
+  {
+   "what": "C h3 t1 #3",
+   "usd": 0.0,
+   "inputTokens": 0,
+   "outputTokens": 0
+  },
+  {
+   "what": "C h4 t1 #4",
+   "usd": 0.0,
+   "inputTokens": 0,
+   "outputTokens": 0
+  },
+  {
+   "what": "B c2 t1",
+   "usd": 0.0073,
+   "inputTokens": 3565,
+   "outputTokens": 2088
+  },
+  {
+   "what": "C c2 t1 #1",
+   "usd": 0.2815,
+   "inputTokens": 360123,
+   "outputTokens": 6759
+  },
+  {
+   "what": "B c3 t1",
+   "usd": 0.0072,
+   "inputTokens": 5921,
+   "outputTokens": 1290
+  },
+  {
+   "what": "C c3 t1 #2",
+   "usd": 0.2711,
+   "inputTokens": 351318,
+   "outputTokens": 5008
+  },
+  {
+   "what": "B c4 t1",
+   "usd": 0.0054,
+   "inputTokens": 3106,
+   "outputTokens": 1410
+  },
+  {
+   "what": "C c4 t1 #3",
+   "usd": 0.2799,
+   "inputTokens": 362239,
+   "outputTokens": 5326
+  },
+  {
+   "what": "B c5 t1",
+   "usd": 0.0048,
+   "inputTokens": 2306,
+   "outputTokens": 1379
+  },
+  {
+   "what": "C c5 t1 #4",
+   "usd": 0.1588,
+   "inputTokens": 199412,
+   "outputTokens": 5050
+  },
+  {
+   "what": "B h1 t1",
+   "usd": 0.0057,
+   "inputTokens": 3443,
+   "outputTokens": 1418
+  },
+  {
+   "what": "C h1 t1 #1",
+   "usd": 0.2703,
+   "inputTokens": 352078,
+   "outputTokens": 4402
+  },
+  {
+   "what": "B h2 t1",
+   "usd": 0.0057,
+   "inputTokens": 3457,
+   "outputTokens": 1395
+  },
+  {
+   "what": "C h2 t1 #2",
+   "usd": 0.3577,
+   "inputTokens": 454799,
+   "outputTokens": 9516
+  },
+  {
+   "what": "B h3 t1",
+   "usd": 0.0081,
+   "inputTokens": 5222,
+   "outputTokens": 1903
+  },
+  {
+   "what": "C h3 t1 #3",
+   "usd": 0.2776,
+   "inputTokens": 354598,
+   "outputTokens": 6867
+  },
+  {
+   "what": "B h4 t1",
+   "usd": 0.0058,
+   "inputTokens": 3238,
+   "outputTokens": 1538
+  },
+  {
+   "what": "C h4 t1 #4",
+   "usd": 0.2844,
+   "inputTokens": 363010,
+   "outputTokens": 7083
+  },
+  {
+   "what": "B c3 t1",
+   "usd": 0.0069,
+   "inputTokens": 5861,
+   "outputTokens": 1164
+  },
+  {
+   "what": "C c3 t1 #1",
+   "usd": 0.3578,
+   "inputTokens": 464068,
+   "outputTokens": 6494
+  },
+  {
+   "what": "B h2 t1",
+   "usd": 0.0066,
+   "inputTokens": 3457,
+   "outputTokens": 1818
+  },
+  {
+   "what": "C h2 t1 #2",
+   "usd": 0.0715,
+   "inputTokens": 85667,
+   "outputTokens": 3670
+  },
+  {
+   "what": "C h3 t1 #3",
+   "usd": 0.0,
+   "inputTokens": 0,
+   "outputTokens": 0
+  }
+ ]
+}

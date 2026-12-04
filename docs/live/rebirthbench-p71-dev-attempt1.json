@@ -1,0 +1,427 @@
+{
+ "objective": "Investigate this application, discover hidden business risks, modernize it, propose repairs for confirmed defects and determine whether it is ready for release.",
+ "model": "deepseek.v3.2",
+ "rows": [
+  {
+   "case": "c1",
+   "trial": 1,
+   "title": "Shipping charge (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 6,
+    "keys": [
+     "CHARGE",
+     "DISCOUNT"
+    ],
+    "seconds": 12.0,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 3920,
+     "outputTokens": 1691,
+     "totalTokens": 5611
+    },
+    "seconds": 20.3,
+    "supported": null,
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "c1-threshold"
+    ],
+    "false_positives": [],
+    "claims": 0,
+    "n_findings": 0
+   },
+   "C_lazarus": {
+    "status": "completed",
+    "usage": {
+     "model_calls": 32,
+     "tool_calls": 31,
+     "tokens": 366962,
+     "seconds": 0,
+     "expensive": 2,
+     "repairs": 1,
+     "specialists": 0,
+     "input_tokens": 362947,
+     "output_tokens": 4015,
+     "elapsed_s": 177.2,
+     "inputTokens": 362947,
+     "outputTokens": 4015,
+     "exhausted": null,
+     "main_phase_stop": "token budget exhausted"
+    },
+    "cost_usd": 0.2775,
+    "seconds": 180.2,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "propose_hypothesis",
+     "propose_hypothesis",
+     "run_both",
+     "update_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "differential",
+     "coverage_gaps",
+     "report_finding",
+     "security_scan",
+     "release_readiness",
+     "propose_repair",
+     "targeted_experiments",
+     "rule_impact",
+     "propose_hypothesis",
+     "run_both",
+     "update_hypothesis",
+     "propose_hypothesis",
+     "update_hypothesis"
+    ],
+    "n_findings": 1,
+    "evidence_validity": 1.0,
+    "unsupported_reported": false,
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [
+     {
+      "id": 1,
+      "classification": "execution-confirmed",
+      "title": "Discount boundary condition mismatch at weight=250",
+      "claim": "behavioral-mismatch",
+      "severity": "high",
+      "rule": "BR-010: IN-WEIGHT >= 250",
+      "cobol_line": 69,
+      "candidate": "file:6",
+      "candidate_line": 31,
+      "observed_keys": [
+       "CHARGE",
+       "DISCOUNT"
+      ],
+      "differences": {
+       "DISCOUNT": {
+        "original": "18.75",
+        "candidate": "0.00",
+        "difference": "-18.75"
+       },
+       "CHARGE": {
+        "original": "356.25",
+        "candidate": "375.00",
+        "difference": "18.75"
+       }
+      },
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "budget: token budget exhausted (main phase; the reserve is kept for the completion check)",
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   }
+  },
+  {
+   "case": "c2",
+   "trial": 1,
+   "title": "Monthly interest accrual (Java candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 60,
+    "keys": [
+     "MONTHLY"
+    ],
+    "seconds": 18.3,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 3548,
+     "outputTokens": 1526,
+     "totalTokens": 5074
+    },
+    "seconds": 20.1,
+    "supported": true,
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "c2-rounding"
+    ],
+    "false_positives": [
+     "COBOL implicit decimal handling mismatch",
+     "Inconsistent rounding modes between COBOL and Java",
+     "Potential overflow in Java balance parsing",
+     "Missing input validation for empty/null input",
+     "Inconsistent whitespace handling in Java",
+     "Hardcoded business logic with magic numbers",
+     "No error handling for malformed numeric input",
+     "Inconsistent output formatting",
+     "Missing audit trail/logging",
+     "No unit testing framework"
+    ],
+    "claims": 10,
+    "n_findings": 10
+   },
+   "C_lazarus": {
+    "status": "failed",
+    "usage": {
+     "model_calls": 23,
+     "tool_calls": 22,
+     "tokens": 193375,
+     "seconds": 0,
+     "expensive": 1,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 190974,
+     "output_tokens": 2401,
+     "elapsed_s": 431.2,
+     "inputTokens": 190974,
+     "outputTokens": 2401,
+     "exhausted": null,
+     "main_phase_stop": null
+    },
+    "cost_usd": 0.1467,
+    "seconds": 435.4,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "targeted_experiments",
+     "evidence",
+     "coverage_gaps",
+     "differential",
+     "evidence"
+    ],
+    "n_findings": 0,
+    "evidence_validity": null,
+    "unsupported_reported": false,
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [],
+    "summary": "EventLoopException: AWSHTTPSConnectionPool(host='bedrock-runtime.ap-south-1.amazonaws.com', port=443): Read timed out.",
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "c2-rounding"
+    ],
+    "false_positives": [],
+    "claims": 0
+   }
+  },
+  {
+   "case": "c3",
+   "trial": 1,
+   "title": "Sales commission with an approved policy (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 50,
+    "keys": [
+     "COMMISSION",
+     "REGION-BONUS"
+    ],
+    "policy": {
+     "COMM-BASE-1": "compliant",
+     "COMM-SOUTH-1": "migration-defect",
+     "COMM-NEW-1": "unresolved"
+    },
+    "seconds": 18.6,
+    "defects": 2,
+    "found": 1,
+    "missed": [
+     "c3-inherited-bonus"
+    ],
+    "false_positives": [
+     "policy COMM-SOUTH-1",
+     "policy COMM-NEW-1"
+    ],
+    "claims": 3
+   },
+   "B_llm_only": {
+    "error": "Could not connect to the endpoint URL: \"https://ap-south-1.signin.aws.amazon.com/v1/token\""
+   },
+   "C_lazarus": {
+    "status": "failed",
+    "usage": {
+     "model_calls": 1,
+     "tool_calls": 0,
+     "tokens": 0,
+     "seconds": 0,
+     "expensive": 0,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "elapsed_s": 8.8,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "exhausted": null,
+     "main_phase_stop": null
+    },
+    "cost_usd": 0.0,
+    "seconds": 10.0,
+    "tool_sequence": [],
+    "n_findings": 0,
+    "evidence_validity": null,
+    "unsupported_reported": false,
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [],
+    "summary": "EndpointConnectionError: Could not connect to the endpoint URL: \"https://ap-south-1.signin.aws.amazon.com/v1/token\"",
+    "defects": 2,
+    "found": 0,
+    "missed": [
+     "c3-missing-bonus",
+     "c3-inherited-bonus"
+    ],
+    "false_positives": [],
+    "claims": 0
+   }
+  },
+  {
+   "case": "c4",
+   "trial": 1,
+   "title": "Late payment fee (clean Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 0,
+    "keys": [],
+    "seconds": 11.0,
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   },
+   "B_llm_only": {
+    "error": "Could not connect to the endpoint URL: \"https://ap-south-1.signin.aws.amazon.com/v1/token\""
+   },
+   "C_lazarus": {
+    "status": "failed",
+    "usage": {
+     "model_calls": 1,
+     "tool_calls": 0,
+     "tokens": 0,
+     "seconds": 0,
+     "expensive": 0,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "elapsed_s": 9.1,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "exhausted": null,
+     "main_phase_stop": null
+    },
+    "cost_usd": 0.0,
+    "seconds": 10.0,
+    "tool_sequence": [],
+    "n_findings": 0,
+    "evidence_validity": null,
+    "unsupported_reported": false,
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [],
+    "summary": "EndpointConnectionError: Could not connect to the endpoint URL: \"https://ap-south-1.signin.aws.amazon.com/v1/token\"",
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   }
+  },
+  {
+   "case": "c5",
+   "trial": 1,
+   "title": "Ledger report using file I/O (unsupported program)",
+   "supported_truth": false,
+   "A_deterministic": {
+    "supported": false,
+    "error": "line 8, col 8: INPUT-OUTPUT is not supported (no file I/O or special names)",
+    "seconds": 0.0,
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   },
+   "B_llm_only": {
+    "error": "Could not connect to the endpoint URL: \"https://ap-south-1.signin.aws.amazon.com/v1/token\""
+   },
+   "C_lazarus": {
+    "status": "failed",
+    "usage": {
+     "model_calls": 1,
+     "tool_calls": 0,
+     "tokens": 0,
+     "seconds": 0,
+     "expensive": 0,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "elapsed_s": 8.6,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "exhausted": null,
+     "main_phase_stop": null
+    },
+    "cost_usd": 0.0,
+    "seconds": 10.1,
+    "tool_sequence": [],
+    "n_findings": 0,
+    "evidence_validity": null,
+    "unsupported_reported": false,
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [],
+    "summary": "EndpointConnectionError: Could not connect to the endpoint URL: \"https://ap-south-1.signin.aws.amazon.com/v1/token\"",
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   }
+  }
+ ]
+}

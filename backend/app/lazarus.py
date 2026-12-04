@@ -39,6 +39,7 @@ BUDGETS = {
     "deep": {"model_calls": 90, "tool_calls": 140, "tokens": 2_000_000, "seconds": 2700, "expensive": 10, "repairs": 2, "specialists": 6},
 }
 RESERVE = 0.25  # share of model calls, tool calls, tokens and time held back for the completion check and blind-spot review
+GRACE_FINDINGS = 3  # findings still accepted for court review after a budget is exhausted (bounded; the court may re-execute once each)
 EXPENSIVE = {"differential", "bug_hunt", "symbolic_check", "mutation_test", "adaptive_tests", "propose_repair"}
 CLASSES = ("suspected", "source-supported", "execution-confirmed", "formally-established", "rejected", "inconclusive", "unsupported", "stale",
            "observation")  # observation = recommendation / test-suite note; never a defect claim against the application
@@ -287,10 +288,15 @@ def court(pid: str, f: dict, reproduce: bool = True) -> dict:
     if claim == "policy-violation":
         pr = [json.loads(r["result"]) for r in db.q("SELECT result FROM policy_runs WHERE project_id = ? AND file_id = ? ORDER BY id DESC", (pid, cob["id"]))]
         current = _policy_hashes(pid)
-        if not ck("an approved policy file exists in the project", bool(current), "no policy: business correctness cannot be established"):
+        if not ck("an approved policy file exists in the project", bool(current),
+                  f"{len(current)} approved policy file(s)" if current else "no policy: business correctness cannot be established"):
             return {"classification": "rejected", "checks": checks, "reason": "no authoritative policy"}
         pr = [p for p in pr if p.get("policy_sha256") in current]
         aid = f.get("policy_assertion")
+        known = {x["assertion"] for p in pr for c in p["candidates"] for x in c["findings"]}
+        m = re.match(r"\s*([\w.-]+)", str(aid or ""))
+        if aid not in known and m and m.group(1) in known:
+            aid = m.group(1)  # accept "POL-1: <statement>" as a citation of POL-1; the id itself is still validated against the engine
         found = None
         for p in pr:
             for c in p["candidates"]:
@@ -472,7 +478,7 @@ class Investigation:
     def __init__(self, pid: str, iid: int, mode: str, ctx: jobs.JobCtx | None):
         self.pid, self.iid, self.mode, self.ctx = pid, iid, mode, ctx
         self.budget = Budget(json.loads(db.q1("SELECT budget FROM lz_investigations WHERE id = ?", (iid,))["budget"]))
-        self.paused = None
+        self.paused, self.grace = None, 0
 
     # ----- helpers
     def check(self):
@@ -494,6 +500,11 @@ class Investigation:
         why = self.budget.spend("tool_calls")
         if not why and name in EXPENSIVE:
             why = self.budget.spend("expensive")
+        if why and name == "report_finding" and self.grace < GRACE_FINDINGS:
+            # reporting evidence already obtained is not experimentation: let a bounded number of findings reach the court
+            self.grace += 1
+            _event(self.iid, actor, "budget", f"report_finding accepted after budget ({why}); grace {self.grace}/{GRACE_FINDINGS}", {"tool": name})
+            why = None
         if why:
             _event(self.iid, actor, "budget", f"{name} refused: {why}", {"tool": name})
             return self.env(False, error=f"BUDGET: {why}. Stop experimenting and conclude with the evidence you have.")

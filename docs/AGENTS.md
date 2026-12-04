@@ -49,10 +49,13 @@ Monetary differences are Decimal subtractions computed by the court, not by the 
 
 | | model calls | tool calls | tokens | expensive runs | repairs | specialists | seconds |
 |---|---|---|---|---|---|---|---|
-| quick | 50 | 60 | 700k | 4 | 1 | 2 | 1200 |
+| quick | 50 | 60 | 450k | 4 | 1 | 2 | 1200 |
 | deep | 90 | 140 | 2M | 10 | 2 | 6 | 2700 |
+| challenge | 15 | 12 | 150k | 1 | 0 | 0 | 600 |
 
 - A model call over budget is cancelled through Strands' `BeforeModelCallEvent.cancel`. Tools over budget return a BUDGET error.
+- The main phase may use 75% of model calls, tool calls, tokens and time. The remaining 25% (`RESERVE`) is kept for the completion check and the blind-spot reviewer.
+- After a budget is exhausted, up to 3 `report_finding` calls (`GRACE_FINDINGS`) still reach the Evidence Court, so evidence already obtained is not lost. Experiments stay refused.
 - Context is bounded with a sliding window. The facts the model needs stay available through persisted memory and the `evidence` tool.
 
 ## Safety

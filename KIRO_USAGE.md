@@ -62,6 +62,11 @@ These rules shaped concrete decisions. Examples:
 - **Defects found and fixed in this phase**, each with a regression test:
   - Running live RebirthBench and acceptance sessions exposed four agent-layer defects: rule citations with condition text were rejected; inherited defects could not be confirmed because the court only looked at diffs; the court checked a nonexistent parser field for unsupported programs; and cancellation was reported as `failed`.
   - The Phase 7 Playwright run caught a fifth defect: the e2e server inherited a live-model environment variable.
+- **Phase 7.1:**
+  - Root causes came from the recorded event logs of the live RebirthBench runs.
+  - The held-out run (h1–h4) exposed two agent-layer defects. Policy-assertion citations written as `ID: statement` were not matched, and `report_finding` was refused after budget exhaustion. Both are fixed with regression tests.
+  - The live c3 regression exposed a third: the unreported-evidence gap rule read the wrong policy run.
+  - The change-aware hook ran `test_lazarus.py` on each of these edits.
 
 ## Not used
 

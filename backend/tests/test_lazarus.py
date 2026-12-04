@@ -97,6 +97,12 @@ def test_budgets_refuse_tool_calls_and_expensive_experiments():
     inv.budget.unlock_reserve()
     assert json.loads(t["input_layout"](file_id=cob))["ok"]  # the reserve is available to the completion phase only
     assert "BUDGET" in json.loads(t["input_layout"](file_id=cob))["error"]
+    # regression from the Phase 7.1 held-out run: evidence obtained before exhaustion can still reach the court, a bounded number of times
+    note = {"title": "n", "category": "observation", "claim_type": "recommendation", "cobol_file_id": cob}
+    for _ in range(lazarus.GRACE_FINDINGS):
+        assert json.loads(t["report_finding"](finding=note))["data"]["court_classification"] == "observation"
+    assert "BUDGET" in json.loads(t["report_finding"](finding=note))["error"]
+    assert "BUDGET" in json.loads(t["run_both"](file_id=cob, candidate=f"file:{faulty}", inputs={}))["error"]  # experiments stay refused
 
 
 def test_tools_are_bound_to_one_project_and_hypotheses_need_evidence():
@@ -177,6 +183,9 @@ def test_inherited_defect_observation_is_accepted_when_both_sides_agree():
     assert v["classification"] == "execution-confirmed" and v["policy_classification"] != "compliant", v
     bad = {**f, "observed": {"OVERTIME_PAY": {"original": "999.99", "candidate": "999.99"}}}
     assert lazarus.court(pid, bad)["classification"] == "rejected"
+    # regression from the Phase 7.1 held-out run: an assertion cited with its statement is still the engine's assertion
+    assert lazarus.court(pid, {**f, "policy_assertion": "POL-OT-1: overtime is paid at 1.5x"})["classification"] == "execution-confirmed"
+    assert lazarus.court(pid, {**f, "policy_assertion": "POL-OT-9: overtime is paid at 1.5x"})["classification"] == "suspected"  # unknown id
 
 
 def test_cancellation_is_reported_as_cancelled_even_when_wrapped(monkeypatch):
@@ -218,6 +227,47 @@ def test_targeted_experiments_find_the_boundary_and_count_as_evidence():
          "observed": {d["key"]: {"original": d["original"], "candidate": d["candidate"]} for d in m["diffs"][:1]}}
     v = lazarus.court(pid, f)
     assert v["classification"] == "execution-confirmed" and v["reproduction_run"]  # the court reproduced it independently
+
+
+@needs_docker
+def test_unreported_policy_and_mismatch_evidence_is_a_coverage_gap():
+    """Regression found by Phase 7.1 RebirthBench c3: the agent ran policy_check, the engine said non-compliant, and the
+    investigation ended without reporting it. Evidence already obtained but not turned into a validated finding is a high gap."""
+    from app import lazarus_coverage as lzc, policy
+    pid = service.create_demo("payroll")["project_id"]
+    files = {f["path"]: f["id"] for f in service.get_project(pid)["files"]}
+    cob, cand = files["PAYROLL.cbl"], f"file:{files['incomplete_migration_paycalc.py']}"
+    inv = _inv(pid)
+    res = policy.run(pid, cob, [cand])
+    bad = [x["assertion"] for c in res["candidates"] for x in c["findings"] if x["classification"] != "compliant"]
+    assert bad
+    policy.run(pid, cob, ["generated:python"])  # a later policy run for another candidate must not hide this candidate's result
+    gaps = lzc.matrix(pid, cob, cand, inv.iid)["gaps"]
+    assert {g.get("assertion") for g in gaps if g.get("assertion")} == set(bad)
+    cls = {x["assertion"]: x["classification"] for c in res["candidates"] for x in c["findings"]}
+    with db.tx() as c:  # a behavioural finding covers only migration-introduced violations, never inherited or unresolved ones
+        c.execute("INSERT INTO lz_findings (inv_id, payload, classification, court, actor, created_at) VALUES (?,?,?,?,?,?)",
+                  (inv.iid, json.dumps({"claim_type": "behavioral-mismatch", "candidate": cand, "policy_assertion": bad[0]}), "execution-confirmed", "{}", "chief", db.now()))
+    left = {g.get("assertion") for g in lzc.matrix(pid, cob, cand, inv.iid)["gaps"] if g.get("assertion")}
+    assert left == {a for a in bad if cls[a] != "migration-defect"} and left
+    with db.tx() as c:
+        for a in bad:
+            c.execute("INSERT INTO lz_findings (inv_id, payload, classification, court, actor, created_at) VALUES (?,?,?,?,?,?)",
+                      (inv.iid, json.dumps({"claim_type": "policy-violation", "candidate": cand, "policy_assertion": f"{a}: statement"}), "execution-confirmed", "{}", "chief", db.now()))
+    assert not any(g.get("assertion") for g in lzc.matrix(pid, cob, cand, inv.iid)["gaps"])
+    assert not any(g.get("assertion") for g in lzc.matrix(pid, cob, cand)["gaps"])  # only checked inside an investigation
+
+    pid, cob, faulty = demo()
+    inv = _inv(pid)
+    r = service.run_single(pid, cob, f"file:{faulty}", {"IN-CUST-TYPE": "S", "IN-QTY": "100", "IN-UNIT-PRICE": "100.00", "IN-TAX-FLAG": "N", "IN-FREIGHT-FLAG": "N"}, None)
+    assert any(g.get("run_id") == r["run_id"] for g in lzc.matrix(pid, cob, f"file:{faulty}", inv.iid)["gaps"])
+    with db.tx() as c:
+        c.execute("INSERT INTO lz_findings (inv_id, payload, classification, court, actor, created_at) VALUES (?,?,?,?,?,?)",
+                  (inv.iid, json.dumps({"claim_type": "behavioral-mismatch", "candidate": f"file:{faulty}"}), "suspected", "{}", "chief", db.now()))
+    assert any(g.get("run_id") for g in lzc.matrix(pid, cob, f"file:{faulty}", inv.iid)["gaps"])  # a suspected finding does not close it
+    with db.tx() as c:
+        c.execute("UPDATE lz_findings SET classification = 'execution-confirmed' WHERE inv_id = ?", (inv.iid,))
+    assert not any(g.get("run_id") for g in lzc.matrix(pid, cob, f"file:{faulty}", inv.iid)["gaps"])
 
 
 def test_test_weakness_requires_a_surviving_mutant():

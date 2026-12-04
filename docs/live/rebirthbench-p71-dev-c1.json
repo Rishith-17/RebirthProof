@@ -1,0 +1,140 @@
+{
+ "objective": "Investigate this application, discover hidden business risks, modernize it, propose repairs for confirmed defects and determine whether it is ready for release.",
+ "model": "deepseek.v3.2",
+ "rows": [
+  {
+   "case": "c1",
+   "trial": 1,
+   "title": "Shipping charge (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 6,
+    "keys": [
+     "CHARGE",
+     "DISCOUNT"
+    ],
+    "seconds": 12.0,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 3920,
+     "outputTokens": 1691,
+     "totalTokens": 5611
+    },
+    "seconds": 20.3,
+    "supported": null,
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "c1-threshold"
+    ],
+    "false_positives": [],
+    "claims": 0,
+    "n_findings": 0
+   },
+   "C_lazarus": {
+    "status": "completed",
+    "usage": {
+     "model_calls": 32,
+     "tool_calls": 31,
+     "tokens": 366962,
+     "seconds": 0,
+     "expensive": 2,
+     "repairs": 1,
+     "specialists": 0,
+     "input_tokens": 362947,
+     "output_tokens": 4015,
+     "elapsed_s": 177.2,
+     "inputTokens": 362947,
+     "outputTokens": 4015,
+     "exhausted": null,
+     "main_phase_stop": "token budget exhausted"
+    },
+    "cost_usd": 0.2775,
+    "seconds": 180.2,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "propose_hypothesis",
+     "propose_hypothesis",
+     "run_both",
+     "update_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "differential",
+     "coverage_gaps",
+     "report_finding",
+     "security_scan",
+     "release_readiness",
+     "propose_repair",
+     "targeted_experiments",
+     "rule_impact",
+     "propose_hypothesis",
+     "run_both",
+     "update_hypothesis",
+     "propose_hypothesis",
+     "update_hypothesis"
+    ],
+    "n_findings": 1,
+    "evidence_validity": 1.0,
+    "unsupported_reported": false,
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [
+     {
+      "id": 1,
+      "classification": "execution-confirmed",
+      "title": "Discount boundary condition mismatch at weight=250",
+      "claim": "behavioral-mismatch",
+      "severity": "high",
+      "rule": "BR-010: IN-WEIGHT >= 250",
+      "cobol_line": 69,
+      "candidate": "file:6",
+      "candidate_line": 31,
+      "observed_keys": [
+       "CHARGE",
+       "DISCOUNT"
+      ],
+      "differences": {
+       "DISCOUNT": {
+        "original": "18.75",
+        "candidate": "0.00",
+        "difference": "-18.75"
+       },
+       "CHARGE": {
+        "original": "356.25",
+        "candidate": "375.00",
+        "difference": "18.75"
+       }
+      },
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "budget: token budget exhausted (main phase; the reserve is kept for the completion check)",
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   }
+  }
+ ]
+}

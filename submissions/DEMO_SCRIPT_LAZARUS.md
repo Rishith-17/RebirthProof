@@ -17,4 +17,4 @@ Story: one objective, a hidden defect, independent confirmation, the Evidence Co
 | 2:10 | Clarification card: the agent asked whether the discount applies at exactly 250 kg; resumed with the answer | "When the answer is a business decision, it stops and asks." |
 | 2:20 | Proposed repair, then Verification Lab repair review | "It proposes a minimal repair, verified by execution and Z3. A human approves it." |
 | 2:35 | Proof Passport | "The evidence is sealed and independently reproducible." |
-| 2:45 | RebirthBench table | "On blind synthetic cases: 6 of 7 defects with 2 false positives, against 3 of 7 with 19 for reading source with the same model. Small sample, measured." |
+| 2:45 | RebirthBench table (Phase 7.1) | "On 9 synthetic cases Lazarus made zero false defect claims, against 33 for reading source with the same model. It found 3 of 4 development defects and 1 of 3 held-out ones, where brute-force differential testing found 2. Small sample, measured, misses included." |

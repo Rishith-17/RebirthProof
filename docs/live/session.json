@@ -51,17 +51,12 @@
   ]
  },
  "project_id": "36986088f8194b819eb747bdfb7bee97",
- "cancellation_before_fix": {
-  "id": 3,
-  "status": "failed",
-  "job_status": "succeeded",
-  "tool_calls_before_cancel": 8
- },
+ "cancellation_before_fix": null,
  "cancellation_after_fix": {
-  "id": 4,
-  "status": "failed",
-  "job_status": "succeeded",
-  "tool_calls_before_cancel": 0,
-  "seconds_to_stop": 0.0
+  "id": 5,
+  "status": "cancelled",
+  "job_status": "cancelled",
+  "tool_calls_before_cancel": 13,
+  "seconds_to_stop": 3.0
  }
 }

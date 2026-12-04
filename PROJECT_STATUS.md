@@ -6,9 +6,22 @@
   - A hypothesis engine and a deterministic Evidence Court.
   - Budgets, clarification and resume, and a UI workspace.
 - **Measured:** RebirthBench, 8 blind case-runs. Lazarus 6/7 defects found with 2 false positives; deterministic 5/7 with 4; LLM-only 3/7 with 19. Estimated cost $2.99. See [docs/REBIRTHBENCH.md](docs/REBIRTHBENCH.md) and [docs/AGENTS.md](docs/AGENTS.md).
-- **Merge blocker:** the cancellation fix still needs a live re-check, and the AWS session has expired (`LoginRefreshRequired`).
+- **Cancellation:** re-checked live after the fix on 2026-12-04 and passed. The investigation stopped 3.0 s after the request, as `cancelled`.
 
-**Phase 7.1 (accuracy) and the competitive enhancements are implemented and tested deterministically; they are not yet measured live.**
+**Phase 7.1 (accuracy) and the competitive enhancements are implemented and measured live (2026-12-04). The accuracy targets were not met.** Full numbers are in [docs/REBIRTHBENCH.md](docs/REBIRTHBENCH.md).
+- **Development set (c1–c5):** Lazarus 3/4 defects, 0 FP (precision 1.00, F1 0.86), $1.27. Deterministic 3/4 with 2 FP; LLM-only 1/4 with 17 FP. The c3 inherited bonus was still missed: the agent ran `policy_check` and never reported the result. c5 was reported `unsupported` explicitly; c4 gave 1 observation and no defect claim.
+- **Held-out set (h1–h4, once, before any fix based on it):** Lazarus 1/3 defects, 0 FP (F1 0.50), $1.19. Deterministic 2/3 with 1 FP; LLM-only 1/3 with 16 FP.
+  - h2 was missed because `report_finding` was refused after the budget ran out.
+  - h3 was missed because the court matched `REF-USED-1: <statement>` exactly and left the finding `suspected`.
+- **Fixes after the held-out run** (regression tests added):
+  - policy-assertion citation normalisation;
+  - a bounded grace of 3 `report_finding` calls after budget exhaustion;
+  - completion-check gaps for unreported policy-engine and mismatch evidence.
+- **Post-fix regression:** c3 still missed the inherited bonus, for the reason below; 0 FP. h2 and h3 failed with `ExpiredTokenException` and are not live-verified.
+  - The first version of the gap rule read only the latest policy run, which was for another candidate.
+  - That rule is fixed and now raises the gap on c3's recorded data. It has not been measured live.
+- **Live Evidence Challenge:** upheld the h4 finding with 5 new runs; it stays `execution-confirmed` ($0.04).
+- **Spend:** $3.22 of the $5 cap (`docs/live/spend-phase7.1.json` plus `docs/live/challenge-and-cancel-p71.json`).
 - **Root causes from the recorded runs:**
   - The missed defect (c3 inherited bonus, run 2) was an Evidence Court validation failure; it was fixed before run 3, which found it.
   - The two false positives (c4, run 3) were a finding-contract weakness: test-suite observations were counted as defects.
@@ -25,8 +38,15 @@
   - Business Contract Generator (`contracts.py`, `scripts/verify_contract.py`, [docs/CONTRACTS.md](docs/CONTRACTS.md)).
   - Root-cause graph (confirmed vs potential edges).
   - Counterfactual investigation and the risk radar: not built.
-- **Tests:** `test_lazarus.py` 17, `test_contracts.py` 5, `test_public_demo.py` 20, all passed (42). e2e `09` passed.
-- **Not yet run live:** the RebirthBench rerun, the held-out evaluation, the Evidence Challenge and the cancellation re-check. All are blocked on `aws login`.
+- **Tests:** `test_lazarus.py` 18, `test_contracts.py` 5, `test_public_demo.py` 20. e2e `09` passed; the frontend has not changed since.
+- **Commands:**
+  - Benchmark: `python scripts/rebirthbench.py bench --cases h1,h2,h3,h4 --trials 1 --out <file>.json`, with `RP_LAZARUS_MODEL_ID=deepseek.v3.2` and `RP_LAZARUS_REGION=ap-south-1`.
+  - Report: `python scripts/rebirthbench_report.py <files>`.
+  - Cancellation check: `python scripts/lazarus_cancel_check.py <server url>`.
+- **Remaining:**
+  - A live rerun of h2, h3 and c3 with the post-held-out fixes, which needs an AWS session.
+  - Repeated trials.
+  - The merge decision.
 
 **Phase 6 (final competition release) is complete. Release v1.0.0-kiroween; see [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md).**
 - **Backend:** 144/144 passed in 26 min 10 s (the 125 baseline tests plus 19 public-demo tests). After the CRLF fix, the public-demo tests were re-run: 20/20.

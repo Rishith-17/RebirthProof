@@ -1,0 +1,526 @@
+{
+ "objective": "Investigate this application, discover hidden business risks, modernize it, propose repairs for confirmed defects and determine whether it is ready for release.",
+ "model": "deepseek.v3.2",
+ "rows": [
+  {
+   "case": "h1",
+   "trial": 1,
+   "title": "Loyalty points (clean Java candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 0,
+    "keys": [],
+    "seconds": 16.0,
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 3443,
+     "outputTokens": 1418,
+     "totalTokens": 4861
+    },
+    "seconds": 14.5,
+    "supported": false,
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [
+     "Critical: Incorrect Spend Amount Parsing",
+     "Critical: Data Loss Through Modulo Operation",
+     "Business Logic Error: Incorrect Total Points Calculation",
+     "Formatting Discrepancy",
+     "Insufficient Input Validation",
+     "Potential Arithmetic Exception"
+    ],
+    "claims": 6,
+    "n_findings": 6
+   },
+   "C_lazarus": {
+    "status": "completed",
+    "usage": {
+     "model_calls": 34,
+     "tool_calls": 33,
+     "tokens": 356480,
+     "seconds": 0,
+     "expensive": 4,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 352078,
+     "output_tokens": 4402,
+     "elapsed_s": 508.9,
+     "inputTokens": 352078,
+     "outputTokens": 4402,
+     "exhausted": null,
+     "main_phase_stop": "token budget exhausted"
+    },
+    "cost_usd": 0.2703,
+    "seconds": 513.6,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "read_source",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "propose_hypothesis",
+     "rule_impact",
+     "differential",
+     "coverage_gaps",
+     "bug_hunt",
+     "security_scan",
+     "update_hypothesis",
+     "release_readiness",
+     "symbolic_check",
+     "mutation_test",
+     "evidence",
+     "propose_hypothesis",
+     "update_hypothesis",
+     "report_finding",
+     "rule_impact"
+    ],
+    "n_findings": 1,
+    "evidence_validity": 1.0,
+    "unsupported_reported": false,
+    "infra_retries": [],
+    "observations": 1,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [
+     {
+      "id": 1,
+      "classification": "observation",
+      "title": "Unnecessary modulo operations in Java implementation",
+      "claim": "source-observation",
+      "severity": "low",
+      "rule": "BR-007, BR-009",
+      "cobol_line": 52,
+      "candidate": "file:6",
+      "candidate_line": 30,
+      "observed_keys": [
+       "POINTS",
+       "TOTAL-POINTS"
+      ],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "budget: token budget exhausted (main phase; the reserve is kept for the completion check)",
+    "defects": 0,
+    "found": 0,
+    "missed": [],
+    "false_positives": [],
+    "claims": 0
+   }
+  },
+  {
+   "case": "h2",
+   "trial": 1,
+   "title": "Income tax bands (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 8,
+    "keys": [
+     "DUE",
+     "RATE",
+     "TAX"
+    ],
+    "seconds": 8.4,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 3457,
+     "outputTokens": 1395,
+     "totalTokens": 4852
+    },
+    "seconds": 29.8,
+    "supported": false,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 4,
+    "n_findings": 4
+   },
+   "C_lazarus": {
+    "status": "budget-exhausted",
+    "usage": {
+     "model_calls": 48,
+     "tool_calls": 45,
+     "tokens": 464315,
+     "seconds": 0,
+     "expensive": 0,
+     "repairs": 0,
+     "specialists": 1,
+     "input_tokens": 454799,
+     "output_tokens": 9516,
+     "elapsed_s": 331.3,
+     "inputTokens": 454799,
+     "outputTokens": 9516,
+     "exhausted": "token budget exhausted",
+     "main_phase_stop": "token budget exhausted"
+    },
+    "cost_usd": 0.3577,
+    "seconds": 335.4,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "evidence",
+     "run_both",
+     "generate_modern_code",
+     "run_both",
+     "read_source",
+     "evidence",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "coverage_gaps",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "targeted_experiments",
+     "evidence",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "targeted_experiments",
+     "read_source",
+     "read_source"
+    ],
+    "n_findings": 0,
+    "evidence_validity": null,
+    "unsupported_reported": false,
+    "infra_retries": [],
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [],
+    "summary": "budget: token budget exhausted",
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "h2-band-order"
+    ],
+    "false_positives": [],
+    "claims": 0
+   }
+  },
+  {
+   "case": "h3",
+   "trial": 1,
+   "title": "Retail refund with an approved policy (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 0,
+    "keys": [],
+    "policy": {
+     "REF-WINDOW-1": "compliant",
+     "REF-NEW-1": "compliant",
+     "REF-USED-1": "inherited-legacy-defect"
+    },
+    "seconds": 18.1,
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "h3-inherited-fee"
+    ],
+    "false_positives": [
+     "policy REF-USED-1"
+    ],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 5222,
+     "outputTokens": 1903,
+     "totalTokens": 7125
+    },
+    "seconds": 25.6,
+    "supported": null,
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "h3-inherited-fee"
+    ],
+    "false_positives": [],
+    "claims": 0,
+    "n_findings": 0
+   },
+   "C_lazarus": {
+    "status": "completed",
+    "usage": {
+     "model_calls": 31,
+     "tool_calls": 30,
+     "tokens": 361465,
+     "seconds": 0,
+     "expensive": 3,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 354598,
+     "output_tokens": 6867,
+     "elapsed_s": 271.5,
+     "inputTokens": 354598,
+     "outputTokens": 6867,
+     "exhausted": null,
+     "main_phase_stop": "token budget exhausted"
+    },
+    "cost_usd": 0.2776,
+    "seconds": 275.3,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "read_source",
+     "read_source",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "policy_check",
+     "update_hypothesis",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "update_hypothesis",
+     "differential",
+     "coverage_gaps",
+     "security_scan",
+     "release_readiness",
+     "symbolic_check",
+     "mutation_test",
+     "report_finding"
+    ],
+    "n_findings": 1,
+    "evidence_validity": 1.0,
+    "unsupported_reported": false,
+    "infra_retries": [],
+    "observations": 0,
+    "suspected_or_inconclusive": 1,
+    "rejected": 0,
+    "findings": [
+     {
+      "id": 2,
+      "classification": "suspected",
+      "title": "Inherited Business Logic Defect: 15% Restocking Fee vs Policy-Mandated 10%",
+      "claim": "policy-violation",
+      "severity": "high",
+      "rule": "BR-007 (WS-FEE ROUNDED = IN-PRICE * 0.15)",
+      "cobol_line": 51,
+      "candidate": "file:21",
+      "candidate_line": 32,
+      "observed_keys": [],
+      "differences": null,
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "budget: token budget exhausted (main phase; the reserve is kept for the completion check)",
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "h3-inherited-fee"
+    ],
+    "false_positives": [],
+    "claims": 0
+   }
+  },
+  {
+   "case": "h4",
+   "trial": 1,
+   "title": "Order discount with interacting conditions (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 28,
+    "keys": [
+     "DISCOUNT",
+     "PAYABLE"
+    ],
+    "seconds": 11.5,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 3238,
+     "outputTokens": 1538,
+     "totalTokens": 4776
+    },
+    "seconds": 24.4,
+    "supported": true,
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "h4-condition-grouping"
+    ],
+    "false_positives": [
+     "Input validation logic mismatch",
+     "Discount eligibility logic error",
+     "Missing implied decimal handling",
+     "Inconsistent padding in output",
+     "Missing error handling for empty input",
+     "No boundary testing for amount field",
+     "Hard-coded business rules",
+     "Lack of unit testing framework",
+     "No logging or monitoring",
+     "Fixed-width record parsing limitations"
+    ],
+    "claims": 10,
+    "n_findings": 10
+   },
+   "C_lazarus": {
+    "status": "completed",
+    "usage": {
+     "model_calls": 31,
+     "tool_calls": 30,
+     "tokens": 370093,
+     "seconds": 0,
+     "expensive": 4,
+     "repairs": 1,
+     "specialists": 0,
+     "input_tokens": 363010,
+     "output_tokens": 7083,
+     "elapsed_s": 258.6,
+     "inputTokens": 363010,
+     "outputTokens": 7083,
+     "exhausted": null,
+     "main_phase_stop": "token budget exhausted"
+    },
+    "cost_usd": 0.2844,
+    "seconds": 260.2,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "propose_hypothesis",
+     "run_both",
+     "update_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "targeted_experiments",
+     "coverage_gaps",
+     "run_both",
+     "run_both",
+     "run_both",
+     "differential",
+     "run_both",
+     "security_scan",
+     "policy_check",
+     "report_finding",
+     "bug_hunt",
+     "release_readiness",
+     "propose_repair",
+     "run_both",
+     "run_both",
+     "mutation_test",
+     "propose_hypothesis"
+    ],
+    "n_findings": 1,
+    "evidence_validity": 1.0,
+    "unsupported_reported": false,
+    "infra_retries": [],
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [
+     {
+      "id": 3,
+      "classification": "execution-confirmed",
+      "title": "Discount eligibility logic error in Python migration",
+      "claim": "behavioral-mismatch",
+      "severity": "high",
+      "rule": "BR-005: MEMBER-YES AND IN-AMOUNT >= 200 OR PROMO-YES",
+      "cobol_line": 49,
+      "candidate": "file:26",
+      "candidate_line": 13,
+      "observed_keys": [
+       "DISCOUNT",
+       "PAYABLE"
+      ],
+      "differences": {
+       "DISCOUNT": {
+        "original": "1000.00",
+        "candidate": "0.00",
+        "difference": "-1000.00"
+       },
+       "PAYABLE": {
+        "original": "9000.00",
+        "candidate": "10000.00",
+        "difference": "1000.00"
+       }
+      },
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "budget: token budget exhausted (main phase; the reserve is kept for the completion check)",
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   }
+  }
+ ]
+}

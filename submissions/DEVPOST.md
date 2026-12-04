@@ -26,6 +26,16 @@ Seeded defects are deliberately faulty fixtures.
 - Replaying 250 synthetic 2025 billing transactions: 29 differ, with an observed net difference of 14454.89.
 - Proof Passport: hash verification PASS, and `--rerun` PASS.
 
+## Lazarus Intelligence (live agent, branch `lazarus-intelligence`)
+- **What it is:** a Bedrock agent (`deepseek.v3.2`) that plans its own investigation over the deterministic tools.
+- **How findings are decided:** a deterministic Evidence Court decides what counts. A migration defect needs a cited, fresh run plus an independent re-execution. A policy defect needs the approved policy and the policy engine's result. Recommendations are observations, never defects.
+- **Evidence Challenge:** a user can object to a finding. A fresh auditor then re-tests it, and the court re-validates the finding.
+- **RebirthBench, Phase 7.1, measured live, single trials:**
+  - Development (c1–c5): Lazarus 3/4 defects, 0 false positives. Deterministic 3/4 with 2. LLM-only 1/4 with 17.
+  - Held-out (h1–h4): Lazarus 1/3, 0 false positives. Deterministic 2/3 with 1. LLM-only 1/3 with 16.
+  - The misses' root causes and the fixes are documented in `docs/REBIRTHBENCH.md`. The fixes are not yet live-verified on the held-out cases.
+- **Cost:** about $0.28 per investigation.
+
 ## How we built it
 - FastAPI with stdlib sqlite3, a COBOL subset parser, and Python and Java target adapters.
 - Docker workers with GnuCOBOL 3 and OpenJDK 17.

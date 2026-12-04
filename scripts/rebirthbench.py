@@ -200,14 +200,25 @@ def bench(cases: list[str], trials: int, out_name: str = "rebirthbench.json"):
             pid = load_case(case)
             service.analyze(pid) if g["supported"] else None
             t0 = time.perf_counter()
-            inv = wait(pid, lazarus.start(pid, OBJECTIVE, "quick")["id"])
-            charge(f"C {case} t{trial + 1} #{inv['id']}", inv["usage"])
+            infra_retries = []
+            for attempt in range(3):  # retry ONLY infrastructure failures (network / endpoint / timeout); never model outcomes
+                inv = wait(pid, lazarus.start(pid, OBJECTIVE, "quick")["id"])
+                charge(f"C {case} t{trial + 1} #{inv['id']}", inv["usage"])
+                infra = inv["status"] == "failed" and any(s in (inv["summary"] or "") for s in ("EndpointConnectionError", "Read timed out", "LoginRefreshRequired", "ConnectionClosed"))
+                if not infra or attempt == 2:
+                    break
+                infra_retries.append({"investigation_id": inv["id"], "error": (inv["summary"] or "")[:200]})
+                print(f"infra failure on {case}, retrying in 60 s: {(inv['summary'] or '')[:120]}", flush=True)
+                time.sleep(60)
+                pid = load_case(case)
+                service.analyze(pid) if g["supported"] else None
             c = compact(inv)
             counted = lambda f: f["classification"] in ("execution-confirmed", "formally-established", "source-supported") and f.get("claim") != "unsupported"  # noqa: E731
             row["C_lazarus"] = {"status": c["status"], "usage": c["usage"], "cost_usd": c["cost_usd"], "seconds": round(time.perf_counter() - t0, 1),
                                 "tool_sequence": c["tool_sequence"], "n_findings": len(c["findings"]),
                                 "evidence_validity": (sum(f["classification"] != "rejected" for f in c["findings"]) / len(c["findings"])) if c["findings"] else None,
                                 "unsupported_reported": any(f["classification"] == "unsupported" for f in c["findings"]),
+                                "infra_retries": infra_retries,
                                 "observations": sum(f["classification"] == "observation" for f in c["findings"]),
                                 "suspected_or_inconclusive": sum(f["classification"] in ("suspected", "inconclusive", "stale") for f in c["findings"]),
                                 "rejected": sum(f["classification"] == "rejected" for f in c["findings"]),

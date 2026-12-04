@@ -185,6 +185,32 @@ def matrix(pid: str, fid: int, candidate: str, inv_id: int | None = None) -> dic
         gaps.insert(0, {"risk": "high", "gap": "candidate has no behavioural evidence at all"})
     if pol_files and not pol_checked:
         gaps.append({"risk": "high", "gap": "approved policy present but this candidate was not checked against it"})
+    # evidence already obtained but never reported: deterministic results the investigation has not turned into findings
+    if inv_id:
+        found = [json.loads(r["payload"]) | {"_cls": r["classification"]} for r in db.q("SELECT payload, classification FROM lz_findings WHERE inv_id = ?", (inv_id,))]
+        valid = [x for x in found if x["_cls"] in ("execution-confirmed", "formally-established")]
+        if pol_files:
+            for r in db.q("SELECT result FROM policy_runs WHERE project_id = ? AND file_id = ? ORDER BY id DESC", (pid, fid)):
+                res = json.loads(r["result"])
+                mine = next((c for c in res["candidates"] if c["candidate_sha256"] == sha), None) if res.get("policy_sha256") in pol_files else None
+                if mine is None:
+                    continue  # the latest policy run may be for another candidate; use the latest one for this candidate
+                behavioural = any(v.get("claim_type", "behavioral-mismatch") == "behavioral-mismatch" and v.get("candidate") == candidate for v in valid)
+                for x in mine["findings"]:
+                    cited = any(str(v.get("policy_assertion") or "").split(":")[0].strip() == x["assertion"] and v.get("claim_type") == "policy-violation"
+                                for v in valid)
+                    # a migration-introduced violation is the same defect as a confirmed behavioural difference; inherited or
+                    # unresolved results are only covered by a policy-violation finding (legacy and migration agree there)
+                    if x["classification"] != "compliant" and not cited and not (x["classification"] == "migration-defect" and behavioural):
+                        gaps.append({"risk": "high", "gap": f"policy engine reports {x['assertion']} as {x['classification']} for this candidate "
+                                                            f"(original violations {x.get('original_violations')}, candidate {x.get('candidate_violations')}) "
+                                                            "but no validated policy-violation finding reports it", "assertion": x["assertion"]})
+                break
+        mism = db.q1("SELECT id FROM runs WHERE project_id = ? AND cobol_file_id = ? AND candidate = ? AND candidate_sha256 = ? AND "
+                     "(summary LIKE '%MISMATCH-DETECTED%' OR summary LIKE '%\"match\": false%' OR summary LIKE '%\"match\":false%') ORDER BY id DESC LIMIT 1",
+                     (pid, fid, label, sha))
+        if mism and not any(v.get("claim_type", "behavioral-mismatch") == "behavioral-mismatch" and v.get("candidate") == candidate for v in valid):
+            gaps.append({"risk": "high", "gap": f"recorded run {mism['id']} shows a behavioural difference but no validated finding reports it", "run_id": mism["id"]})
     if inv_id:
         for h in db.q("SELECT id, statement FROM lz_hypotheses WHERE inv_id = ? AND status = 'open'", (inv_id,)):
             gaps.append({"risk": "medium", "gap": f"hypothesis H{h['id']} still open: {h['statement'][:100]}"})

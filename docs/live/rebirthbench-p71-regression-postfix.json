@@ -1,0 +1,332 @@
+{
+ "objective": "Investigate this application, discover hidden business risks, modernize it, propose repairs for confirmed defects and determine whether it is ready for release.",
+ "model": "deepseek.v3.2",
+ "rows": [
+  {
+   "case": "c3",
+   "trial": 1,
+   "title": "Sales commission with an approved policy (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 50,
+    "keys": [
+     "COMMISSION",
+     "REGION-BONUS"
+    ],
+    "policy": {
+     "COMM-BASE-1": "compliant",
+     "COMM-SOUTH-1": "migration-defect",
+     "COMM-NEW-1": "unresolved"
+    },
+    "seconds": 15.0,
+    "defects": 2,
+    "found": 1,
+    "missed": [
+     "c3-inherited-bonus"
+    ],
+    "false_positives": [
+     "policy COMM-SOUTH-1",
+     "policy COMM-NEW-1"
+    ],
+    "claims": 3
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 5861,
+     "outputTokens": 1164,
+     "totalTokens": 7025
+    },
+    "seconds": 25.5,
+    "supported": true,
+    "defects": 2,
+    "found": 0,
+    "missed": [
+     "c3-missing-bonus",
+     "c3-inherited-bonus"
+    ],
+    "false_positives": [
+     "Missing Region Bonus Logic in Python Migration",
+     "Incorrect New Customer Bonus Amount",
+     "Insufficient Input Validation for Amount Field",
+     "Missing Rounding Consistency"
+    ],
+    "claims": 4,
+    "n_findings": 4
+   },
+   "C_lazarus": {
+    "status": "budget-exhausted",
+    "usage": {
+     "model_calls": 50,
+     "tool_calls": 47,
+     "tokens": 470562,
+     "seconds": 0,
+     "expensive": 3,
+     "repairs": 0,
+     "specialists": 1,
+     "input_tokens": 464068,
+     "output_tokens": 6494,
+     "elapsed_s": 321.8,
+     "inputTokens": 464068,
+     "outputTokens": 6494,
+     "exhausted": "token budget exhausted",
+     "main_phase_stop": "token budget exhausted"
+    },
+    "cost_usd": 0.3578,
+    "seconds": 325.2,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "read_source",
+     "read_source",
+     "propose_hypothesis",
+     "run_both",
+     "update_hypothesis",
+     "propose_hypothesis",
+     "policy_check",
+     "update_hypothesis",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "generate_modern_code",
+     "read_source",
+     "run_both",
+     "run_both",
+     "differential",
+     "coverage_gaps",
+     "policy_check",
+     "security_scan",
+     "release_readiness",
+     "symbolic_check",
+     "mutation_test",
+     "coverage_gaps",
+     "report_finding",
+     "coverage_gaps",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "coverage_gaps",
+     "targeted_experiments",
+     "evidence",
+     "policy_check",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "targeted_experiments",
+     "propose_hypothesis",
+     "run_both"
+    ],
+    "n_findings": 1,
+    "evidence_validity": 1.0,
+    "unsupported_reported": false,
+    "infra_retries": [],
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [
+     {
+      "id": 1,
+      "classification": "execution-confirmed",
+      "title": "Missing region bonus calculation in migrated Python code",
+      "claim": "behavioral-mismatch",
+      "severity": "high",
+      "rule": "BR-006, BR-007",
+      "cobol_line": 52,
+      "candidate": "file:8",
+      "candidate_line": 27,
+      "observed_keys": [
+       "COMMISSION",
+       "REGION-BONUS"
+      ],
+      "differences": {
+       "REGION-BONUS": {
+        "original": "100.00",
+        "candidate": "0.00",
+        "difference": "-100.00"
+       },
+       "COMMISSION": {
+        "original": "600.00",
+        "candidate": "500.00",
+        "difference": "-100.00"
+       }
+      },
+      "policy_classification": null,
+      "challenged": false
+     }
+    ],
+    "summary": "budget: token budget exhausted\n\nIncomplete coverage (deterministic check at completion):\n- [high] file 9 / file:8: BR-006 boundary values not all executed\n- [medium] file 9 / file:8: hypothesis H4 still open: The Python candidate uses Python's Decimal rounding (ROUND_HALF_UP) which matches COBOL's ROUNDED ke",
+    "defects": 2,
+    "found": 1,
+    "missed": [
+     "c3-inherited-bonus"
+    ],
+    "false_positives": [],
+    "claims": 1
+   }
+  },
+  {
+   "case": "h2",
+   "trial": 1,
+   "title": "Income tax bands (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 8,
+    "keys": [
+     "DUE",
+     "RATE",
+     "TAX"
+    ],
+    "seconds": 8.4,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 3457,
+     "outputTokens": 1818,
+     "totalTokens": 5275
+    },
+    "seconds": 24.0,
+    "supported": null,
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "h2-band-order"
+    ],
+    "false_positives": [],
+    "claims": 0,
+    "n_findings": 0
+   },
+   "C_lazarus": {
+    "status": "failed",
+    "usage": {
+     "model_calls": 13,
+     "tool_calls": 12,
+     "tokens": 89337,
+     "seconds": 0,
+     "expensive": 0,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 85667,
+     "output_tokens": 3670,
+     "elapsed_s": 89.4,
+     "inputTokens": 85667,
+     "outputTokens": 3670,
+     "exhausted": null,
+     "main_phase_stop": null
+    },
+    "cost_usd": 0.0715,
+    "seconds": 90.1,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both"
+    ],
+    "n_findings": 0,
+    "evidence_validity": null,
+    "unsupported_reported": false,
+    "infra_retries": [],
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [],
+    "summary": "EventLoopException: An error occurred (ExpiredTokenException) when calling the ConverseStream operation: The security token included in the request is expired",
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "h2-band-order"
+    ],
+    "false_positives": [],
+    "claims": 0
+   }
+  },
+  {
+   "case": "h3",
+   "trial": 1,
+   "title": "Retail refund with an approved policy (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 0,
+    "keys": [],
+    "policy": {
+     "REF-WINDOW-1": "compliant",
+     "REF-NEW-1": "compliant",
+     "REF-USED-1": "inherited-legacy-defect"
+    },
+    "seconds": 19.4,
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "h3-inherited-fee"
+    ],
+    "false_positives": [
+     "policy REF-USED-1"
+    ],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "error": "An error occurred (ExpiredTokenException) when calling the ConverseStream operation: The security token included in the request is expired"
+   },
+   "C_lazarus": {
+    "status": "failed",
+    "usage": {
+     "model_calls": 1,
+     "tool_calls": 0,
+     "tokens": 0,
+     "seconds": 0,
+     "expensive": 0,
+     "repairs": 0,
+     "specialists": 0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "elapsed_s": 0.8,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "exhausted": null,
+     "main_phase_stop": null
+    },
+    "cost_usd": 0.0,
+    "seconds": 5.0,
+    "tool_sequence": [],
+    "n_findings": 0,
+    "evidence_validity": null,
+    "unsupported_reported": false,
+    "infra_retries": [],
+    "observations": 0,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "findings": [],
+    "summary": "ClientError: An error occurred (ExpiredTokenException) when calling the ConverseStream operation: The security token included in the request is expired",
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "h3-inherited-fee"
+    ],
+    "false_positives": [],
+    "claims": 0
+   }
+  }
+ ]
+}

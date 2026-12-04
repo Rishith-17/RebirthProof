@@ -10,7 +10,12 @@
 | Live acceptance | Billing deep run: both defects execution-confirmed after the auditor's challenge, $0.81. Payroll: migration defect and inherited policy violation separated. Test strength: mutation, hunt and Z3 chosen by the agent. Clarification and resume worked. |
 | Backend suite | **156/156 passed** in 30 min 9 s: 144 from Phase 6, plus 1 CRLF regression and 11 Lazarus contract tests. |
 | Playwright | First full run 13/14: e2e `09` failed because the test server inherited a live-model environment variable. The config was fixed and `09` re-run: passed. The other 13 specs passed in that full run. |
-| Not verified live | Cancellation after the fix: the AWS session expired (`LoginRefreshRequired`). It is covered by a regression test. Because of this, the branch is not merged. |
+| Cancellation, live re-check (2026-12-04) | Passed: `cancelled` 3.0 s after the request (`docs/live/challenge-and-cancel-p71.json`). |
+| Phase 7.1 RebirthBench, development (c1–c5) | Lazarus 3/4 defects, 0 FP, F1 0.86, $1.27. Deterministic 3/4, 2 FP. LLM-only 1/4, 17 FP. The c3 inherited bonus was still missed. Test-weakness and recommendation claims are now `observation`s and not counted (disclosed in `docs/REBIRTHBENCH.md`). |
+| Phase 7.1 RebirthBench, held-out (h1–h4) | Lazarus 1/3 defects, 0 FP, F1 0.50, $1.19. Deterministic 2/3, 1 FP. LLM-only 1/3, 16 FP. The 7/7 target was not met. |
+| Fixes after the held-out run | Policy-assertion citation normalisation, a bounded reporting grace after budget exhaustion, and unreported-evidence coverage gaps, each with a regression test. Live rerun: c3 still missed the inherited bonus (the gap rule's first version is described in REBIRTHBENCH.md). h2 and h3 failed on an expired AWS token, so they are **not live-verified**. |
+| Live Evidence Challenge | The h4 finding was upheld by a fresh auditor with 5 new runs and stayed `execution-confirmed` ($0.04). |
+| Phase 7.1 spend | $3.22 of the $5 cap. |
 | Security | No shell, filesystem, Docker or approval tools for agents. Secrets redacted. Disabled in the public demo and when no model is configured. Budgets enforced in code. Repairs are proposed only. |
 
 Date: 2026-12-02. Release commit: see tag `v1.0.0-kiroween`. Phase 6 froze features. Its only code changes are the public-demo restrictions and two defects found by the clean-clone check.
