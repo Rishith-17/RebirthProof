@@ -38,7 +38,7 @@
   - Business Contract Generator (`contracts.py`, `scripts/verify_contract.py`, [docs/CONTRACTS.md](docs/CONTRACTS.md)).
   - Root-cause graph (confirmed vs potential edges).
   - Counterfactual investigation and the risk radar: not built.
-- **Tests:** `test_lazarus.py` 18, `test_contracts.py` 5, `test_public_demo.py` 20. e2e `09` passed; the frontend has not changed since.
+- **Tests:** the full backend suite passed **168/168** in 32 min 43 s (2026-12-04). That includes `test_lazarus.py` 18, `test_contracts.py` 5 and `test_public_demo.py` 20. e2e `09` passed; the frontend has not changed since.
 - **Commands:**
   - Benchmark: `python scripts/rebirthbench.py bench --cases h1,h2,h3,h4 --trials 1 --out <file>.json`, with `RP_LAZARUS_MODEL_ID=deepseek.v3.2` and `RP_LAZARUS_REGION=ap-south-1`.
   - Report: `python scripts/rebirthbench_report.py <files>`.

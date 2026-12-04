@@ -16,6 +16,7 @@
 | Fixes after the held-out run | Policy-assertion citation normalisation, a bounded reporting grace after budget exhaustion, and unreported-evidence coverage gaps, each with a regression test. Live rerun: c3 still missed the inherited bonus (the gap rule's first version is described in REBIRTHBENCH.md). h2 and h3 failed on an expired AWS token, so they are **not live-verified**. |
 | Live Evidence Challenge | The h4 finding was upheld by a fresh auditor with 5 new runs and stayed `execution-confirmed` ($0.04). |
 | Phase 7.1 spend | $3.22 of the $5 cap. |
+| Backend suite after Phase 7.1 | **168/168 passed** in 32 min 43 s. The frontend is unchanged since e2e `09` passed. |
 | Security | No shell, filesystem, Docker or approval tools for agents. Secrets redacted. Disabled in the public demo and when no model is configured. Budgets enforced in code. Repairs are proposed only. |
 
 Date: 2026-12-02. Release commit: see tag `v1.0.0-kiroween`. Phase 6 froze features. Its only code changes are the public-demo restrictions and two defects found by the clean-clone check.
