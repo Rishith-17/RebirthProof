@@ -1,0 +1,79 @@
+{
+ "model_id": "deepseek.v3.2",
+ "region": "ap-south-1",
+ "params": {
+  "max_tokens": 4096,
+  "temperature": 0.2
+ },
+ "checks": {
+  "text": {
+   "ok": true,
+   "seconds": 2.8,
+   "reply": "READY",
+   "usage": {
+    "inputTokens": 12,
+    "outputTokens": 3,
+    "cacheReadInputTokens": 0,
+    "cacheWriteInputTokens": 0
+   }
+  },
+  "tools": {
+   "ok": true,
+   "seconds": 112.8,
+   "tool_calls": 7,
+   "quantities": [
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    120
+   ],
+   "smallest_mismatch_observed": 100,
+   "reasoning_blocks_in_history": 0,
+   "first_answer": "Found it! At quantity 100, the programs disagree. The original program applies a 10% discount (0.10 discount rate, $1000.00 discount amount), while the candidate program applies no discount (0.00 discount rate, $0.00 discount amount). This affects the NET and TOTAL amounts.\n\n**Answer:** The smallest quantity between 95 and 105 where the original and candidate programs disagree is **100** (run_id: ",
+   "second_answer": "At quantity 120, the programs **match** (run_id: 7). The output shows `\"match\": true` and `\"diffs\": []`, indicating no differences between the original and candidate programs.",
+   "usage": {
+    "inputTokens": 7544,
+    "outputTokens": 548,
+    "cacheReadInputTokens": 0,
+    "cacheWriteInputTokens": 0
+   }
+  },
+  "struct": {
+   "ok": true,
+   "seconds": 17.5,
+   "values_copied_exactly": true,
+   "model_arithmetic_correct": true,
+   "object": {
+    "run_id": 8,
+    "output_key": "TOTAL",
+    "original": "9000.00",
+    "candidate": "10000.00",
+    "difference_is_candidate_minus_original": "1000.00"
+   },
+   "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadInputTokens": 0,
+    "cacheWriteInputTokens": 0
+   },
+   "note": "money differences are always computed by the Evidence Court, never taken from the model"
+  },
+  "cancel": {
+   "ok": true,
+   "seconds": 69.6,
+   "status": "cancelled",
+   "job_status": "cancelled",
+   "tool_calls_before_cancel": 3,
+   "seconds_to_stop": 3.0,
+   "usage": {
+    "inputTokens": 18031,
+    "outputTokens": 280,
+    "model_calls": 4
+   }
+  }
+ },
+ "all_passed": true
+}

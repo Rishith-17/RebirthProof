@@ -1,0 +1,96 @@
+{
+ "cap_usd": null,
+ "total_usd": 3.0206,
+ "items": [
+  {
+   "what": "B c3 t1",
+   "model": "deepseek.v3.2",
+   "usd": 0.0072,
+   "inputTokens": 5895,
+   "outputTokens": 1274,
+   "cacheReadInputTokens": 0,
+   "cacheWriteInputTokens": 0
+  },
+  {
+   "what": "C c3 t1 #1",
+   "model": "deepseek.v3.2",
+   "usd": 0.9133,
+   "inputTokens": 1197849,
+   "outputTokens": 12128,
+   "cacheReadInputTokens": 0,
+   "cacheWriteInputTokens": 0
+  },
+  {
+   "what": "B h2 t1",
+   "model": "deepseek.v3.2",
+   "usd": 0.0062,
+   "inputTokens": 3469,
+   "outputTokens": 1640,
+   "cacheReadInputTokens": 0,
+   "cacheWriteInputTokens": 0
+  },
+  {
+   "what": "C h2 t1 #2",
+   "model": "deepseek.v3.2",
+   "usd": 0.6658,
+   "inputTokens": 866984,
+   "outputTokens": 10896,
+   "cacheReadInputTokens": 0,
+   "cacheWriteInputTokens": 0
+  },
+  {
+   "what": "B h3 t1",
+   "model": "deepseek.v3.2",
+   "usd": 0.0067,
+   "inputTokens": 5216,
+   "outputTokens": 1297,
+   "cacheReadInputTokens": 0,
+   "cacheWriteInputTokens": 0
+  },
+  {
+   "what": "C h3 t1 #3",
+   "model": "deepseek.v3.2",
+   "usd": 0.6746,
+   "inputTokens": 879034,
+   "outputTokens": 10845,
+   "cacheReadInputTokens": 0,
+   "cacheWriteInputTokens": 0
+  },
+  {
+   "what": "B c4 t1",
+   "model": "deepseek.v3.2",
+   "usd": 0.0056,
+   "inputTokens": 3108,
+   "outputTokens": 1468,
+   "cacheReadInputTokens": 0,
+   "cacheWriteInputTokens": 0
+  },
+  {
+   "what": "C c4 t1 #4",
+   "model": "deepseek.v3.2",
+   "usd": 0.5152,
+   "inputTokens": 655126,
+   "outputTokens": 13692,
+   "cacheReadInputTokens": 0,
+   "cacheWriteInputTokens": 0
+  },
+  {
+   "what": "B c5 t1",
+   "model": "deepseek.v3.2",
+   "usd": 0.0059,
+   "inputTokens": 2298,
+   "outputTokens": 1892,
+   "cacheReadInputTokens": 0,
+   "cacheWriteInputTokens": 0
+  },
+  {
+   "what": "C c5 t1 #5",
+   "model": "deepseek.v3.2",
+   "usd": 0.2201,
+   "inputTokens": 276650,
+   "outputTokens": 6927,
+   "cacheReadInputTokens": 0,
+   "cacheWriteInputTokens": 0
+  }
+ ]
+}

@@ -8,10 +8,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 CASES = ROOT / "bench" / "challenge"
 HELDOUT = ROOT / "bench" / "heldout"
+HELDOUT2 = ROOT / "bench" / "heldout2"  # second held-out set (n1..n6): written after the Phase 7.1 fixes, never used for development
 
 
 def case_dir(case: str) -> Path:
-    return (HELDOUT if case.startswith("h") else CASES) / case
+    return (HELDOUT if case.startswith("h") else HELDOUT2 if case.startswith("n") else CASES) / case
 
 
 def load_case(case: str) -> str:

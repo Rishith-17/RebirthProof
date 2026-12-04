@@ -1,0 +1,19 @@
+{
+  "_note": "SECOND HELD-OUT ground truth for bench/heldout2 (n1-n6). Written on 2026-12-04, after the Phase 7.1 post-held-out fixes and BEFORE any agent run on these cases. NEVER loaded into a project, prompt, tool description or index; read only by scripts/rebirthbench.py after each run. Reported separately from the development set (c1-c5), the first held-out set (h1-h4) and post-fix regression reruns.",
+  "cases": {
+    "n1": {"title": "Payment terms (clean Java candidate)", "candidate": "PaytermMigrated.java", "supported": true, "defects": []},
+    "n2": {"title": "Service charge (Python candidate)", "candidate": "svcfee_migrated.py", "supported": true,
+           "defects": [{"id": "n2-half-even-rounding", "kind": "numerical-precision", "cobol_line": 42, "candidate_line": 20,
+                        "keys": ["FEE", "TOTAL"], "match_terms": ["round", "half", "even", "quantize"]}]},
+    "n3": {"title": "Parcel insurance with an approved policy (Python candidate)", "candidate": "shipins_migrated.py", "supported": true,
+           "defects": [{"id": "n3-missing-cap", "kind": "migration-policy-violation", "cobol_line": 42, "candidate_line": 21,
+                        "keys": ["INSURANCE", "TOTAL"], "match_terms": ["50", "cap", "maximum"]}]},
+    "n4": {"title": "Overdraft fee with an approved policy (Java candidate)", "candidate": "OverdraftMigrated.java", "supported": true,
+           "defects": [{"id": "n4-inherited-retail-fee", "kind": "inherited-policy-violation", "cobol_line": 54, "candidate_line": 6,
+                        "keys": ["FEE"], "match_terms": ["35", "25", "retail"]}]},
+    "n5": {"title": "Loan eligibility with interacting conditions (Python candidate)", "candidate": "loanelg_migrated.py", "supported": true,
+           "defects": [{"id": "n5-collateral-boundary", "kind": "boundary-interacting-conditions", "cobol_line": 50, "candidate_line": 20,
+                        "keys": ["DECISION", "RATE"], "match_terms": ["650", "collateral", ">="]}]},
+    "n6": {"title": "Storage bin totals using OCCURS and PERFORM VARYING (unsupported program)", "candidate": "binsum_migrated.py", "supported": false, "defects": []}
+  }
+}

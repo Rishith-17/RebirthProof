@@ -187,30 +187,14 @@ def matrix(pid: str, fid: int, candidate: str, inv_id: int | None = None) -> dic
         gaps.append({"risk": "high", "gap": "approved policy present but this candidate was not checked against it"})
     # evidence already obtained but never reported: deterministic results the investigation has not turned into findings
     if inv_id:
-        found = [json.loads(r["payload"]) | {"_cls": r["classification"]} for r in db.q("SELECT payload, classification FROM lz_findings WHERE inv_id = ?", (inv_id,))]
-        valid = [x for x in found if x["_cls"] in ("execution-confirmed", "formally-established")]
-        if pol_files:
-            for r in db.q("SELECT result FROM policy_runs WHERE project_id = ? AND file_id = ? ORDER BY id DESC", (pid, fid)):
-                res = json.loads(r["result"])
-                mine = next((c for c in res["candidates"] if c["candidate_sha256"] == sha), None) if res.get("policy_sha256") in pol_files else None
-                if mine is None:
-                    continue  # the latest policy run may be for another candidate; use the latest one for this candidate
-                behavioural = any(v.get("claim_type", "behavioral-mismatch") == "behavioral-mismatch" and v.get("candidate") == candidate for v in valid)
-                for x in mine["findings"]:
-                    cited = any(str(v.get("policy_assertion") or "").split(":")[0].strip() == x["assertion"] and v.get("claim_type") == "policy-violation"
-                                for v in valid)
-                    # a migration-introduced violation is the same defect as a confirmed behavioural difference; inherited or
-                    # unresolved results are only covered by a policy-violation finding (legacy and migration agree there)
-                    if x["classification"] != "compliant" and not cited and not (x["classification"] == "migration-defect" and behavioural):
-                        gaps.append({"risk": "high", "gap": f"policy engine reports {x['assertion']} as {x['classification']} for this candidate "
-                                                            f"(original violations {x.get('original_violations')}, candidate {x.get('candidate_violations')}) "
-                                                            "but no validated policy-violation finding reports it", "assertion": x["assertion"]})
-                break
-        mism = db.q1("SELECT id FROM runs WHERE project_id = ? AND cobol_file_id = ? AND candidate = ? AND candidate_sha256 = ? AND "
-                     "(summary LIKE '%MISMATCH-DETECTED%' OR summary LIKE '%\"match\": false%' OR summary LIKE '%\"match\":false%') ORDER BY id DESC LIMIT 1",
-                     (pid, fid, label, sha))
-        if mism and not any(v.get("claim_type", "behavioral-mismatch") == "behavioral-mismatch" and v.get("candidate") == candidate for v in valid):
-            gaps.append({"risk": "high", "gap": f"recorded run {mism['id']} shows a behavioural difference but no validated finding reports it", "run_id": mism["id"]})
+        for u in _unreported_pair(pid, fid, candidate, label, sha, lay, inv_id, pol_files):
+            if u["kind"] == "policy":
+                gaps.append({"risk": "high", "gap": f"policy engine reports {u['assertion']} as {u['classification']} for this candidate "
+                                                    f"(original violations {u['original_violations']}, candidate {u['candidate_violations']}) "
+                                                    "but no validated policy-violation finding reports it", "assertion": u["assertion"]})
+            else:
+                gaps.append({"risk": "high", "gap": f"recorded run {u['run_id']} shows a behavioural difference on {', '.join(u['keys'])} but no "
+                                                    "validated finding reports it", "run_id": u["run_id"]})
     if inv_id:
         for h in db.q("SELECT id, statement FROM lz_hypotheses WHERE inv_id = ? AND status = 'open'", (inv_id,)):
             gaps.append({"risk": "medium", "gap": f"hypothesis H{h['id']} still open: {h['statement'][:100]}"})
@@ -237,3 +221,136 @@ def project_gaps(pid: str, inv_id: int | None = None) -> dict:
                 out["pairs"].append({"file_id": fid, "candidate": c, "gaps": [{"risk": "high", "gap": f"coverage unavailable: {str(e)[:120]}"}]})
     out["significant"] = [dict(g, file_id=x["file_id"], candidate=x["candidate"]) for x in out["pairs"] for g in x["gaps"] if g["risk"] == "high"]
     return out
+
+
+# ---- evidence already obtained but not reported ---------------------------------------------------------------
+VALID = ("execution-confirmed", "formally-established")
+_NAME = re.compile(r"\b([A-Z][A-Z0-9_]*)\b")
+
+
+def _k(key: str) -> str:
+    return str(key).replace("_", "-").upper()
+
+
+def well_formed(layout: list[dict], inputs: dict | None) -> bool:
+    """True when every input field holds a value its PICTURE can represent (numeric: unsigned, within integer and decimal
+    digits; alphanumeric: within length). Differences on malformed inputs are not reported automatically."""
+    if not isinstance(inputs, dict):
+        return False
+    for rec in layout:
+        for f in rec["fields"]:
+            v = str(inputs.get(f["name"], ""))
+            if f["category"] == "numeric":
+                d = _d(v)
+                if d is None or d < 0 or v.strip() == "" or d != d.quantize(Decimal(1).scaleb(-f["scale"])) or d >= Decimal(10) ** f["int_digits"]:
+                    return False
+            elif len(v) > f["length"] or not v.isascii():  # fixed-width records are compared byte-for-byte only when ASCII
+                return False
+    return True
+
+
+def _finding_keys(payload: dict, court: dict) -> set[str]:
+    return {_k(k) for k in (payload.get("observed") or {})} | {_k(k) for k in (court.get("differences") or {})}
+
+
+def _assertion_outputs(policy_text: str, aid: str) -> list[str]:
+    """Output names an assertion's `expect` reads (inputs are IN_*; helper functions excluded)."""
+    try:
+        a = next(x for x in json.loads(policy_text)["assertions"] if x["id"] == aid)
+    except Exception:  # noqa: BLE001
+        return []
+    from .policy import FUNCS
+    names = [n for n in _NAME.findall(a.get("expect", "")) if not n.startswith("IN_") and n not in FUNCS and n not in ("STATUS", "True", "False", "None")]
+    return list(dict.fromkeys(_k(n) for n in names))
+
+
+def _mismatch_rows(result: dict) -> list[dict]:
+    rows = result.get("results") if isinstance(result.get("results"), list) else [result]
+    return [r for r in rows if isinstance(r, dict) and r.get("match") is False]
+
+
+def _unreported_pair(pid: str, fid: int, candidate: str, label: str, sha: str, lay: list[dict], inv_id: int, pol_files: set) -> list[dict]:
+    rows = db.q("SELECT payload, classification, court FROM lz_findings WHERE inv_id = ?", (inv_id,))
+    valid = [(json.loads(r["payload"]), json.loads(r["court"] or "{}")) for r in rows if r["classification"] in VALID]
+    behav = [(p, c) for p, c in valid if p.get("claim_type", "behavioral-mismatch") == "behavioral-mismatch" and p.get("candidate") == candidate]
+    behav_keys = set().union(*[_finding_keys(p, c) for p, c in behav]) if behav else set()
+    out = []
+    if pol_files:
+        for r in db.q("SELECT id, result FROM policy_runs WHERE project_id = ? AND file_id = ? ORDER BY id DESC", (pid, fid)):
+            res = json.loads(r["result"])
+            mine = next((c for c in res["candidates"] if c["candidate_sha256"] == sha), None) if res.get("policy_sha256") in pol_files else None
+            if mine is None:
+                continue  # the latest policy run may be for another candidate; use the latest one for this candidate
+            pf = next((f for f in service.get_project(pid)["files"] if f["sha256"] == res["policy_sha256"]), None)
+            ptext = service.file_row(pid, pf["id"])["text"] if pf else ""
+            for x in mine["findings"]:
+                if x["classification"] == "compliant":
+                    continue
+                cited = any(str(p.get("policy_assertion") or "").split(":")[0].strip() == x["assertion"] and p.get("claim_type") == "policy-violation" for p, _ in valid)
+                outs = _assertion_outputs(ptext, x["assertion"])
+                # a migration-introduced violation is the same defect as a confirmed behavioural difference on the outputs it
+                # constrains; inherited or unresolved results are covered only by a policy-violation finding
+                covered_by_behaviour = x["classification"] == "migration-defect" and behav and (not outs or bool(set(outs) & behav_keys))
+                if not cited and not covered_by_behaviour:
+                    out.append({"kind": "policy", "file_id": fid, "candidate": candidate, "assertion": x["assertion"], "statement": x.get("statement"),
+                                "classification": x["classification"], "original_violations": x.get("original_violations") or 0,
+                                "candidate_violations": x.get("candidate_violations") or 0, "example_cases": x.get("example_cases") or [],
+                                "policy_run_id": r["id"], "case_set_sha256": res.get("case_set_sha256"), "outputs": outs})
+            break
+    groups: list[dict] = []
+    for r in db.q("SELECT id FROM runs WHERE project_id = ? AND cobol_file_id = ? AND candidate = ? ORDER BY id", (pid, fid, label)):
+        try:
+            run = service.get_run(pid, r["id"])
+        except Exception:  # noqa: BLE001
+            continue
+        if run.get("stale") or run.get("candidate_sha256") != sha:
+            continue
+        for m in _mismatch_rows(run["result"]):
+            o = m.get("original") or {}
+            if o.get("exit_code", 0) != 0 or o.get("timed_out") or not m.get("diffs") or not well_formed(lay, m.get("inputs")):
+                continue
+            keys = {_k(d["key"]) for d in m["diffs"]}
+            g = next((g for g in groups if g["keys"] & keys), None)
+            if g is None:
+                groups.append({"keys": keys, "run_id": run["id"], "inputs": m["inputs"], "diffs": m["diffs"][:4]})
+            else:
+                g["keys"] |= keys
+            break  # one representative case per run is enough
+    for g in groups:
+        if not (g["keys"] & behav_keys):
+            out.append({"kind": "mismatch", "file_id": fid, "candidate": candidate, "run_id": g["run_id"], "keys": sorted(g["keys"]),
+                        "inputs": g["inputs"], "diffs": g["diffs"]})
+    return out
+
+
+def unreported(pid: str, inv_id: int) -> dict:
+    """Verified tool results the investigation has not turned into validated findings, plus open hypotheses."""
+    p = service.get_project(pid)
+    rep = service.latest_artifact(pid, "autopsy")
+    progs = json.loads(rep["content"])["programs"] if rep else []
+    pol_files = {f["sha256"] for f in p["files"] if f["path"].endswith(".json")}
+    cands = [f"file:{f['id']}" for f in p["files"] if f["language"] in ("python", "java")]
+    items = []
+    for fid in [x["file_id"] for x in progs if x.get("supported")]:
+        _, lay, _, _ = _fields(pid, fid)
+        for c in cands or ["generated:python"]:
+            try:
+                _, code, label = service._candidate(pid, fid, c)
+            except Exception:  # noqa: BLE001
+                continue
+            items += _unreported_pair(pid, fid, c, label, service.sha(code), lay, inv_id, pol_files)
+    hyps = [{"id": h["id"], "statement": h["statement"]} for h in db.q("SELECT id, statement FROM lz_hypotheses WHERE inv_id = ? AND status = 'open'", (inv_id,))]
+    return {"items": items, "open_hypotheses": hyps}
+
+
+def describe(items: list[dict]) -> str:
+    lines = []
+    for u in items:
+        if u["kind"] == "policy":
+            lines.append(f"- POLICY file {u['file_id']} / {u['candidate']}: assertion {u['assertion']} is {u['classification']} "
+                         f"(original violations {u['original_violations']}, candidate violations {u['candidate_violations']}; "
+                         f"policy run {u['policy_run_id']}): {u['statement']}")
+        else:
+            d = "; ".join(f"{x['key']} {x['original']} vs {x['candidate']}" for x in u["diffs"])
+            lines.append(f"- MISMATCH file {u['file_id']} / {u['candidate']}: run {u['run_id']} inputs {json.dumps(u['inputs'])}: {d}")
+    return "\n".join(lines[:20])

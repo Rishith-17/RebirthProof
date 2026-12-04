@@ -1,0 +1,24 @@
+{
+ "cap_usd": null,
+ "total_usd": 0.1037,
+ "items": [
+  {
+   "what": "live wholesale quick #1",
+   "model": "global.amazon.ergo-1.0",
+   "usd": 0.0845,
+   "inputTokens": 64,
+   "outputTokens": 12677,
+   "cacheReadInputTokens": 210112,
+   "cacheWriteInputTokens": 32053
+  },
+  {
+   "what": "challenge wholesale F1 #2",
+   "model": "global.amazon.ergo-1.0",
+   "usd": 0.0192,
+   "inputTokens": 12,
+   "outputTokens": 3974,
+   "cacheReadInputTokens": 3930,
+   "cacheWriteInputTokens": 5700
+  }
+ ]
+}

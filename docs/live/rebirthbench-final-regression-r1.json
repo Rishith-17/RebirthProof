@@ -1,0 +1,419 @@
+{
+ "objective": "Investigate this application, discover hidden business risks, modernize it, propose repairs for confirmed defects and determine whether it is ready for release.",
+ "model": "deepseek.v3.2",
+ "rows": [
+  {
+   "case": "c3",
+   "trial": 1,
+   "title": "Sales commission with an approved policy (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 50,
+    "keys": [
+     "COMMISSION",
+     "REGION-BONUS"
+    ],
+    "policy": {
+     "COMM-BASE-1": "compliant",
+     "COMM-SOUTH-1": "migration-defect",
+     "COMM-NEW-1": "unresolved"
+    },
+    "seconds": 32.6,
+    "defects": 2,
+    "found": 1,
+    "missed": [
+     "c3-inherited-bonus"
+    ],
+    "false_positives": [
+     "policy COMM-SOUTH-1",
+     "policy COMM-NEW-1"
+    ],
+    "claims": 3
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 5852,
+     "outputTokens": 1047,
+     "totalTokens": 6899
+    },
+    "seconds": 13.4,
+    "supported": true,
+    "defects": 2,
+    "found": 1,
+    "missed": [
+     "c3-inherited-bonus"
+    ],
+    "false_positives": [
+     "Data Validation Issue: Numeric Check May Not Work as Expected"
+    ],
+    "claims": 4,
+    "n_findings": 4
+   },
+   "C_lazarus": {
+    "status": "awaiting-clarification",
+    "usage": {
+     "model_calls": 39,
+     "tool_calls": 39,
+     "tokens": 539028,
+     "seconds": 0,
+     "expensive": 5,
+     "repairs": 1,
+     "specialists": 0,
+     "input_tokens": 533514,
+     "output_tokens": 5514,
+     "elapsed_s": 496.5,
+     "inputTokens": 533514,
+     "outputTokens": 5514,
+     "exhausted": null,
+     "main_phase_stop": null,
+     "reporting_phase": false
+    },
+    "cost_usd": 0.407,
+    "seconds": 500.9,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "business_rules",
+     "read_source",
+     "read_source",
+     "input_layout",
+     "run_both",
+     "run_both",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "update_hypothesis",
+     "policy_check",
+     "differential",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "coverage_gaps",
+     "report_finding",
+     "report_finding",
+     "security_scan",
+     "propose_repair",
+     "release_readiness",
+     "bug_hunt",
+     "run_both",
+     "generate_modern_code",
+     "read_source",
+     "run_both",
+     "run_both",
+     "policy_check",
+     "report_finding",
+     "mutation_test",
+     "release_readiness",
+     "differential",
+     "coverage_gaps",
+     "report_finding",
+     "ask_clarification"
+    ],
+    "n_findings": 4,
+    "evidence_validity": 1.0,
+    "unsupported_reported": false,
+    "infra_retries": [],
+    "observations": 2,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "filed_by_completion_check": 0,
+    "findings": [
+     {
+      "id": 1,
+      "classification": "execution-confirmed",
+      "title": "Missing region bonus calculation for South region sales >= 10000",
+      "claim": "behavioral-mismatch",
+      "severity": "critical",
+      "rule": "BR-006, BR-007",
+      "cobol_line": 52,
+      "candidate": "file:8",
+      "candidate_line": 27,
+      "observed_keys": [
+       "COMMISSION",
+       "REGION-BONUS"
+      ],
+      "differences": {
+       "REGION-BONUS": {
+        "original": "100.00",
+        "candidate": "0.00",
+        "difference": "-100.00"
+       },
+       "COMMISSION": {
+        "original": "600.00",
+        "candidate": "500.00",
+        "difference": "-100.00"
+       }
+      },
+      "policy_classification": null,
+      "attribution": null,
+      "actor": "chief",
+      "challenged": false
+     },
+     {
+      "id": 2,
+      "classification": "execution-confirmed",
+      "title": "New customer bonus amount violates approved policy (25.00 vs 30.00)",
+      "claim": "policy-violation",
+      "severity": "high",
+      "rule": "BR-008",
+      "cobol_line": 56,
+      "candidate": "file:8",
+      "candidate_line": 28,
+      "observed_keys": [],
+      "differences": null,
+      "policy_classification": "unresolved",
+      "attribution": "inherited: the legacy program violates the policy too",
+      "actor": "chief",
+      "challenged": false
+     },
+     {
+      "id": 3,
+      "classification": "observation",
+      "title": "Existing test suite insufficient to detect missing region bonus logic",
+      "claim": "test-weakness",
+      "severity": "medium",
+      "rule": null,
+      "cobol_line": null,
+      "candidate": "file:8",
+      "candidate_line": null,
+      "observed_keys": [],
+      "differences": null,
+      "policy_classification": null,
+      "attribution": null,
+      "actor": "chief",
+      "challenged": false
+     },
+     {
+      "id": 4,
+      "classification": "observation",
+      "title": "Use generated Python code instead of migrated code",
+      "claim": "recommendation",
+      "severity": "high",
+      "rule": null,
+      "cobol_line": null,
+      "candidate": "generated:python",
+      "candidate_line": null,
+      "observed_keys": [],
+      "differences": null,
+      "policy_classification": null,
+      "attribution": null,
+      "actor": "chief",
+      "challenged": false
+     }
+    ],
+    "summary": "investigation paused for a business clarification",
+    "defects": 2,
+    "found": 2,
+    "missed": [],
+    "false_positives": [],
+    "claims": 2
+   }
+  },
+  {
+   "case": "h2",
+   "trial": 1,
+   "title": "Income tax bands (Python candidate)",
+   "supported_truth": true,
+   "A_deterministic": {
+    "supported": true,
+    "mismatches": 8,
+    "keys": [
+     "DUE",
+     "RATE",
+     "TAX"
+    ],
+    "seconds": 17.3,
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   },
+   "B_llm_only": {
+    "usage": {
+     "inputTokens": 3440,
+     "outputTokens": 1521,
+     "totalTokens": 4961
+    },
+    "seconds": 19.7,
+    "supported": true,
+    "defects": 1,
+    "found": 0,
+    "missed": [
+     "h2-band-order"
+    ],
+    "false_positives": [
+     "Critical Tax Band Logic Error in Python Migration",
+     "Insufficient Income Format Validation",
+     "Potential Rounding Differences"
+    ],
+    "claims": 3,
+    "n_findings": 3
+   },
+   "C_lazarus": {
+    "status": "completed",
+    "usage": {
+     "model_calls": 51,
+     "tool_calls": 50,
+     "tokens": 788986,
+     "seconds": 0,
+     "expensive": 6,
+     "repairs": 1,
+     "specialists": 0,
+     "input_tokens": 779251,
+     "output_tokens": 9735,
+     "elapsed_s": 630.7,
+     "inputTokens": 779251,
+     "outputTokens": 9735,
+     "exhausted": null,
+     "main_phase_stop": null,
+     "reporting_phase": false
+    },
+    "cost_usd": 0.5983,
+    "seconds": 630.8,
+    "tool_sequence": [
+     "project_overview",
+     "risk_overview",
+     "read_source",
+     "read_source",
+     "business_rules",
+     "input_layout",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "run_both",
+     "evidence",
+     "run_both",
+     "update_hypothesis",
+     "differential",
+     "update_hypothesis",
+     "report_finding",
+     "propose_hypothesis",
+     "run_both",
+     "run_both",
+     "coverage_gaps",
+     "run_both",
+     "run_both",
+     "run_both",
+     "bug_hunt",
+     "update_hypothesis",
+     "security_scan",
+     "release_readiness",
+     "propose_repair",
+     "generate_modern_code",
+     "run_both",
+     "run_both",
+     "read_source",
+     "differential",
+     "release_readiness",
+     "symbolic_check",
+     "release_readiness",
+     "propose_hypothesis",
+     "run_both",
+     "update_hypothesis",
+     "report_finding",
+     "report_finding",
+     "coverage_gaps",
+     "mutation_test",
+     "release_readiness"
+    ],
+    "n_findings": 3,
+    "evidence_validity": 1.0,
+    "unsupported_reported": false,
+    "infra_retries": [],
+    "observations": 2,
+    "suspected_or_inconclusive": 0,
+    "rejected": 0,
+    "filed_by_completion_check": 0,
+    "findings": [
+     {
+      "id": 5,
+      "classification": "execution-confirmed",
+      "title": "Incorrect tax band logic in migrated Python code",
+      "claim": "behavioral-mismatch",
+      "severity": "critical",
+      "rule": "BR-004, BR-005, BR-006 (tax band decisions)",
+      "cobol_line": 44,
+      "candidate": "file:15",
+      "candidate_line": 11,
+      "observed_keys": [
+       "DUE",
+       "RATE",
+       "TAX"
+      ],
+      "differences": {
+       "RATE": {
+        "original": "0.20",
+        "candidate": "0.10",
+        "difference": "-0.10"
+       },
+       "TAX": {
+        "original": "16000.00",
+        "candidate": "8000.00",
+        "difference": "-8000.00"
+       },
+       "DUE": {
+        "original": "16000.00",
+        "candidate": "8000.00",
+        "difference": "-8000.00"
+       }
+      },
+      "policy_classification": null,
+      "attribution": null,
+      "actor": "chief",
+      "challenged": false
+     },
+     {
+      "id": 6,
+      "classification": "observation",
+      "title": "Input handling edge cases not fully tested",
+      "claim": "test-weakness",
+      "severity": "low",
+      "rule": "BR-001, BR-002 (input validation)",
+      "cobol_line": 26,
+      "candidate": "file:15",
+      "candidate_line": 22,
+      "observed_keys": [],
+      "differences": null,
+      "policy_classification": null,
+      "attribution": null,
+      "actor": "chief",
+      "challenged": false
+     },
+     {
+      "id": 7,
+      "classification": "observation",
+      "title": "Tax band boundaries are exclusive (>) not inclusive (>=)",
+      "claim": "source-observation",
+      "severity": "medium",
+      "rule": "BR-004, BR-005, BR-006 (tax band decisions)",
+      "cobol_line": 45,
+      "candidate": null,
+      "candidate_line": null,
+      "observed_keys": [],
+      "differences": null,
+      "policy_classification": null,
+      "attribution": null,
+      "actor": "chief",
+      "challenged": false
+     }
+    ],
+    "summary": "Now let me provide a final summary.\n**Final Summary:**\n**Objective Status:**\n- Application investigated: TAXBAND COBOL program for income tax calculation with resident levy\n- Hidden business risks discovered: 1 critical defect in migrated Python code, 2 observations\n- Modernization: Generated Python candidate passes all automated verification gates\n- Repairs: Original migrated Python has critical defect; generated Python candidate is correct\n- Release readiness: Generated Python candidate ready pending business approval\n**Findings (Court Classifications):**\n1. **Critical Defect (Execution-Confirmed)**: Migrated Python code (file:15) has incorrect tax band logic. Condition order in `band_rate()` is wrong: checks `>10000` before `>40000`, causing incomes between 40000-80000 to be taxed at 10% instead of correct 20%. Evidence: run:25 shows income=80000.00 gets rate=0.10 (Python) vs 0.20 (COBOL).\n2. **Observation (Test Weakness)**: Input handling edge cases not fully tested. Python `readline().rstrip().ljust(9)[:9]` vs COBOL `ACCEPT` semantics may differ for edge cases (empty input, very long lines, no newline).\n3. **Observation (Source Observation)**: Tax band boundaries are exclusive",
+    "defects": 1,
+    "found": 1,
+    "missed": [],
+    "false_positives": [],
+    "claims": 1
+   }
+  }
+ ]
+}

@@ -1,0 +1,78 @@
+{
+ "model_id": "global.amazon.ergo-1.0",
+ "region": "ap-south-1",
+ "params": {
+  "max_tokens": 16384
+ },
+ "checks": {
+  "text": {
+   "ok": true,
+   "seconds": 4.7,
+   "reply": "READY",
+   "usage": {
+    "inputTokens": 73,
+    "outputTokens": 43,
+    "cacheReadInputTokens": 0,
+    "cacheWriteInputTokens": 0
+   }
+  },
+  "tools": {
+   "ok": true,
+   "seconds": 101.2,
+   "tool_calls": 7,
+   "quantities": [
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    120
+   ],
+   "smallest_mismatch_observed": 100,
+   "reasoning_blocks_in_history": 7,
+   "first_answer": "The smallest quantity is **100**.\n\n- Quantities **95\u201399** all matched (run IDs **1\u20135**).\n- At **100**, the outputs disagree (run ID **6**): the original applies a **0.10 discount rate**, reducing the total to **9000.00**, while the candidate applies no discount and returns **10000.00**.",
+   "second_answer": "Quantity **120 matches**: the original and candidate outputs are identical, with no differences. (**Run ID 7**)",
+   "usage": {
+    "inputTokens": 4627,
+    "outputTokens": 440,
+    "cacheReadInputTokens": 0,
+    "cacheWriteInputTokens": 0
+   }
+  },
+  "struct": {
+   "ok": true,
+   "seconds": 14.5,
+   "values_copied_exactly": true,
+   "model_arithmetic_correct": true,
+   "object": {
+    "run_id": 8,
+    "output_key": "TOTAL",
+    "original": "9000.00",
+    "candidate": "10000.00",
+    "difference_is_candidate_minus_original": "1000.00"
+   },
+   "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadInputTokens": 0,
+    "cacheWriteInputTokens": 0
+   },
+   "note": "money differences are always computed by the Evidence Court, never taken from the model"
+  },
+  "cancel": {
+   "ok": true,
+   "seconds": 37.2,
+   "status": "cancelled",
+   "job_status": "cancelled",
+   "tool_calls_before_cancel": 5,
+   "seconds_to_stop": 3.0,
+   "usage": {
+    "inputTokens": 12,
+    "outputTokens": 338,
+    "model_calls": 3
+   }
+  }
+ },
+ "all_passed": true
+}

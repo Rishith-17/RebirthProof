@@ -1,6 +1,6 @@
 {
  "cap_usd": 5.0,
- "total_usd": 3.111,
+ "total_usd": 4.1289,
  "items": [
   {
    "what": "B c1 t1",
@@ -193,6 +193,30 @@
    "usd": 0.0,
    "inputTokens": 0,
    "outputTokens": 0
+  },
+  {
+   "what": "B c3 t1",
+   "usd": 0.0067,
+   "inputTokens": 5852,
+   "outputTokens": 1047
+  },
+  {
+   "what": "C c3 t1 #1",
+   "usd": 0.407,
+   "inputTokens": 533514,
+   "outputTokens": 5514
+  },
+  {
+   "what": "B h2 t1",
+   "usd": 0.0059,
+   "inputTokens": 3440,
+   "outputTokens": 1521
+  },
+  {
+   "what": "C h2 t1 #2",
+   "usd": 0.5983,
+   "inputTokens": 779251,
+   "outputTokens": 9735
   }
  ]
 }

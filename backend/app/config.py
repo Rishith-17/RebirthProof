@@ -43,4 +43,22 @@ LAZARUS_MODEL_ID = os.environ.get("RP_LAZARUS_MODEL_ID", "")
 LAZARUS_FALLBACK_MODEL_ID = os.environ.get("RP_LAZARUS_FALLBACK_MODEL_ID", "")
 LAZARUS_REGION = os.environ.get("RP_LAZARUS_REGION", os.environ.get("AWS_REGION", "ap-south-1"))
 # On-demand prices per 1K tokens (USD), AWS Price List API, ap-south-1, retrieved 2026-12-02. Used only for cost estimates.
-LAZARUS_PRICES = {"deepseek.v3.2": {"input": 0.00074, "output": 0.00222}}
+LAZARUS_PRICES = {"deepseek.v3.2": {"input": 0.00074, "output": 0.00222},
+                  # Amazon Bedrock model card for Amazon Ergo-1.0, retrieved 2026-12-04: $1.00 / $3.00 per million tokens
+                  "global.amazon.ergo-1.0": {"input": 0.001, "output": 0.003, "cache_read": 0.00003, "cache_write": 0.00125}}
+CACHE_USAGE_KEYS = ("cacheReadInputTokens", "cacheWriteInputTokens")  # Bedrock reports cached input separately from inputTokens
+# Per-model inference parameters. Ergo rejects `temperature` (Bedrock ValidationException) and reasons before answering,
+# so it gets a larger per-call output allowance; investigation budgets (tokens, calls, time) are the same for every model.
+LAZARUS_MODEL_PARAMS = {"amazon.ergo": {"temperature": None, "max_tokens": 16384}}
+
+
+def lazarus_model_kwargs(model_id: str, max_tokens: int = 4096) -> dict:
+    p = next((v for k, v in LAZARUS_MODEL_PARAMS.items() if k in (model_id or "")), {})
+    out = {"max_tokens": max(max_tokens, p.get("max_tokens", max_tokens))}
+    t = p.get("temperature", 0.2)
+    if t is not None:
+        out["temperature"] = t
+    return out
+# Operational limits are configurable (JSON, merged per mode), e.g. RP_LAZARUS_BUDGETS='{"quick": {"tokens": 3000000}}'.
+# Values are validated and clamped to hard ceilings in lazarus.py; there is no monetary cap in the product itself.
+LAZARUS_BUDGETS_JSON = os.environ.get("RP_LAZARUS_BUDGETS", "")

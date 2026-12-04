@@ -28,8 +28,10 @@ from rebirthbench_fixtures import load_case  # noqa: E402
 OBJECTIVE = ("Investigate this application, discover hidden business risks, modernize it, propose repairs for confirmed defects "
              "and determine whether it is ready for release.")
 OUT = ROOT / "docs" / "live"
-LEDGER = OUT / "spend-phase7.1.json"
-CAP_USD = float(os.environ.get("RP_BENCH_CAP_USD", "5.0"))  # Phase 7.1 extra inference budget
+LEDGER = OUT / os.environ.get("RP_BENCH_LEDGER", "spend-final.json")  # spend is always tracked; one ledger per process
+CAP_USD = float(os.environ["RP_BENCH_CAP_USD"]) if os.environ.get("RP_BENCH_CAP_USD") else None  # no cap unless one is set
+INFRA = ("EndpointConnectionError", "Read timed out", "LoginRefreshRequired", "ConnectionClosed", "ExpiredToken", "ThrottlingException",
+         "ServiceUnavailable", "ModelNotReady")
 
 
 def spent() -> float:
@@ -37,10 +39,9 @@ def spent() -> float:
 
 
 def charge(what: str, usage: dict):
-    p = config.LAZARUS_PRICES[config.LAZARUS_MODEL_ID]
-    usd = usage.get("inputTokens", 0) / 1000 * p["input"] + usage.get("outputTokens", 0) / 1000 * p["output"]
+    usd = lazarus.cost_usd(usage) or 0.0  # includes cached input at the model's cache rates
     j = json.loads(LEDGER.read_text(encoding="utf-8")) if LEDGER.exists() else {"cap_usd": CAP_USD, "total_usd": 0.0, "items": []}
-    j["items"].append({"what": what, "usd": round(usd, 4), "inputTokens": usage.get("inputTokens", 0), "outputTokens": usage.get("outputTokens", 0)})
+    j["items"].append({"what": what, "model": config.LAZARUS_MODEL_ID, "usd": round(usd, 4), **{k: usage.get(k, 0) for k in ("inputTokens", "outputTokens", *config.CACHE_USAGE_KEYS)}})
     j["total_usd"] = round(j["total_usd"] + usd, 4)
     OUT.mkdir(parents=True, exist_ok=True)
     LEDGER.write_text(json.dumps(j, indent=1), encoding="utf-8")
@@ -48,6 +49,8 @@ def charge(what: str, usage: dict):
 
 def afford(mode: str, what: str) -> bool:
     """Conservative pre-check: the run's whole token budget at the input price plus 25k output tokens."""
+    if CAP_USD is None:
+        return True
     p = config.LAZARUS_PRICES[config.LAZARUS_MODEL_ID]
     worst = lazarus.BUDGETS[mode]["tokens"] / 1000 * p["input"] + 25 * p["output"] if mode in lazarus.BUDGETS else 0.03
     ok = spent() + worst <= CAP_USD
@@ -56,7 +59,23 @@ def afford(mode: str, what: str) -> bool:
     return ok
 
 
-def wait(pid: str, iid: int, timeout=3600) -> dict:
+def credentials_ok(max_wait_s: int = 3600) -> bool:
+    """Block until AWS credentials work again (an expired session needs the owner to sign in); never retries a model outcome."""
+    import boto3
+    t0 = time.time()
+    while True:
+        try:
+            boto3.client("sts", region_name=config.LAZARUS_REGION).get_caller_identity()
+            return True
+        except Exception as e:  # noqa: BLE001
+            if time.time() - t0 > max_wait_s:
+                return False
+            print(f"waiting for AWS credentials: {type(e).__name__}", flush=True)
+            time.sleep(60)
+
+
+def wait(pid: str, iid: int, timeout=None) -> dict:
+    timeout = timeout or lazarus.jobs.MODES["lazarus"]["budget_s"] + 600
     t0 = time.time()
     while time.time() - t0 < timeout:
         inv = lazarus.get(pid, iid)
@@ -76,8 +95,18 @@ def compact(inv: dict) -> dict:
                           "severity": f["payload"].get("severity"), "rule": f["payload"].get("business_rule"), "cobol_line": f["payload"].get("cobol_line"),
                           "candidate": f["payload"].get("candidate"), "candidate_line": f["payload"].get("candidate_line"),
                           "observed_keys": sorted((f["payload"].get("observed") or {}).keys()), "differences": f["court"].get("differences"),
-                          "policy_classification": f["court"].get("policy_classification"), "challenged": bool(f["challenge"])} for f in inv["findings"]],
+                          "policy_classification": f["court"].get("policy_classification"), "attribution": f["court"].get("attribution"),
+                          "actor": f.get("actor"), "challenged": bool(f["challenge"])} for f in inv["findings"]],
+            "repairs": _repairs(inv["project_id"]),
             "question": inv["question"], "summary": (inv["summary"] or "")[:3000]}
+
+
+def _repairs(pid: str) -> list[dict]:
+    """Repairs the agent requested (synthesised deterministically, never accepted): status and independent verification."""
+    from app import repair
+    return [{"id": r["id"], "base_candidate": r["base_candidate"], "status": r["status"], "method": r["method"], "patch": (r["patch"] or "")[:600],
+             "failing_cases": r["evidence"].get("failing_cases"), "regression": r["evidence"].get("regression"),
+             "symbolic": r["evidence"].get("symbolic")} for r in repair.list_repairs(pid)]
 
 
 def live(kind: str, mode: str, objective: str):
@@ -88,9 +117,19 @@ def live(kind: str, mode: str, objective: str):
     inv = wait(pid, lazarus.start(pid, objective, mode)["id"])
     charge(f"live {kind} {mode} #{inv['id']}", inv["usage"])
     out = compact(inv) | {"project": kind, "objective": objective, "mode": mode}
+    conf = [f for f in inv["findings"] if f["classification"] == "execution-confirmed"]
+    if os.environ.get("RP_LIVE_CHALLENGE") == "1" and conf:  # independent Evidence Challenge of the first confirmed finding
+        ch = wait(pid, lazarus.challenge(pid, inv["id"], conf[0]["id"])["id"])
+        charge(f"challenge {kind} F{conf[0]['id']} #{ch['id']}", ch["usage"])
+        after = next(f for f in lazarus.get(pid, inv["id"])["findings"] if f["id"] == conf[0]["id"])
+        out["challenge"] = {"finding_id": conf[0]["id"], "status": ch["status"], "usage": ch["usage"], "cost_usd": ch["cost_usd"],
+                            "tool_sequence": [e["payload"].get("tool") for e in ch["events"] if e["kind"] == "tool"],
+                            "summary": (ch["summary"] or "")[:1500], "finding_after": after["classification"],
+                            "history": (after["challenge"] or {}).get("history")}
+    slug = config.LAZARUS_MODEL_ID.replace(":", "_").replace("/", "_")
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / f"live-{kind}-{mode}-{inv['id']}.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
-    (OUT / f"live-{kind}-{mode}-{inv['id']}.md").write_text(lazarus.dossier_md(pid, inv["id"]), encoding="utf-8")
+    (OUT / f"live-{kind}-{mode}-{slug}-{inv['id']}.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    (OUT / f"live-{kind}-{mode}-{slug}-{inv['id']}.md").write_text(lazarus.dossier_md(pid, inv["id"]), encoding="utf-8")
     print(json.dumps({k: out[k] for k in ("status", "usage", "cost_usd", "tool_sequence", "delegations")}, indent=1))
     for f in out["findings"]:
         print(f)
@@ -127,7 +166,7 @@ def llm_only(pid: str) -> dict:
         """Return the full text of one project file."""
         return service.file_row(pid, int(file_id))["text"][:20000]
     listing = ", ".join(f"{f['id']}:{f['path']} ({f['language']})" for f in files)
-    agent = Agent(model=BedrockModel(model_id=config.LAZARUS_MODEL_ID, region_name=config.LAZARUS_REGION, max_tokens=4096, temperature=0.2),
+    agent = Agent(model=BedrockModel(model_id=config.LAZARUS_MODEL_ID, region_name=config.LAZARUS_REGION, **config.lazarus_model_kwargs(config.LAZARUS_MODEL_ID)),
                   tools=[read_file], callback_handler=None,
                   system_prompt="You review legacy COBOL and its migration by reading source only (no execution). Report defects as JSON: "
                                 "{\"findings\": [{\"title\", \"cobol_line\", \"candidate_line\", \"output_keys\": [], \"kind\"}], \"supported\": true|false}")
@@ -169,7 +208,8 @@ def score(case: str, gt: dict, findings: list[dict], counted) -> dict:
 
 def bench(cases: list[str], trials: int, out_name: str = "rebirthbench.json"):
     gt = {**json.loads((ROOT / "bench" / "ground_truth.json").read_text(encoding="utf-8"))["cases"],
-          **json.loads((ROOT / "bench" / "heldout_truth.json").read_text(encoding="utf-8"))["cases"]}
+          **json.loads((ROOT / "bench" / "heldout_truth.json").read_text(encoding="utf-8"))["cases"],
+          **json.loads((ROOT / "bench" / "heldout2_truth.json").read_text(encoding="utf-8"))["cases"]}
     rows = []
     for trial in range(trials):
         for case in cases:
@@ -191,6 +231,7 @@ def bench(cases: list[str], trials: int, out_name: str = "rebirthbench.json"):
             # B: LLM-only
             pid = load_case(case)
             try:
+                credentials_ok()
                 b = llm_only(pid)
                 charge(f"B {case} t{trial + 1}", b["usage"])
                 row["B_llm_only"] = {k: b[k] for k in ("usage", "seconds", "supported")} | score(case, g, b["findings"], lambda f: True) | {"n_findings": len(b["findings"])}
@@ -201,11 +242,12 @@ def bench(cases: list[str], trials: int, out_name: str = "rebirthbench.json"):
             service.analyze(pid) if g["supported"] else None
             t0 = time.perf_counter()
             infra_retries = []
-            for attempt in range(3):  # retry ONLY infrastructure failures (network / endpoint / timeout); never model outcomes
+            for attempt in range(4):  # retry ONLY infrastructure failures (network / endpoint / auth / throttling); never model outcomes
+                credentials_ok()
                 inv = wait(pid, lazarus.start(pid, OBJECTIVE, "quick")["id"])
                 charge(f"C {case} t{trial + 1} #{inv['id']}", inv["usage"])
-                infra = inv["status"] == "failed" and any(s in (inv["summary"] or "") for s in ("EndpointConnectionError", "Read timed out", "LoginRefreshRequired", "ConnectionClosed"))
-                if not infra or attempt == 2:
+                infra = inv["status"] == "failed" and any(s in (inv["summary"] or "") for s in INFRA)
+                if not infra or attempt == 3:
                     break
                 infra_retries.append({"investigation_id": inv["id"], "error": (inv["summary"] or "")[:200]})
                 print(f"infra failure on {case}, retrying in 60 s: {(inv['summary'] or '')[:120]}", flush=True)
@@ -222,7 +264,8 @@ def bench(cases: list[str], trials: int, out_name: str = "rebirthbench.json"):
                                 "observations": sum(f["classification"] == "observation" for f in c["findings"]),
                                 "suspected_or_inconclusive": sum(f["classification"] in ("suspected", "inconclusive", "stale") for f in c["findings"]),
                                 "rejected": sum(f["classification"] == "rejected" for f in c["findings"]),
-                                "findings": c["findings"], "summary": c["summary"][:1200]} | score(case, g, c["findings"], counted)
+                                "filed_by_completion_check": sum(f.get("actor") == "completion-check" and counted(f) for f in c["findings"]),
+                                "findings": c["findings"], "repairs": c["repairs"], "summary": c["summary"][:1200]} | score(case, g, c["findings"], counted)
             rows.append(row)
             print(json.dumps({"case": case, "trial": trial + 1, "A": {k: row["A_deterministic"].get(k) for k in ("found", "defects", "false_positives")},
                               "B": {k: row["B_llm_only"].get(k) for k in ("found", "defects", "false_positives")},

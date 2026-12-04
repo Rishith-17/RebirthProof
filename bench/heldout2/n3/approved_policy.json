@@ -1,0 +1,32 @@
+{
+  "policy_id": "PARCEL-INS-2026-03",
+  "title": "Approved parcel insurance policy (synthetic, written independently of the legacy code)",
+  "approved_by": "Logistics pricing business owner (synthetic)",
+  "notes": "Names refer to input fields and KEY=VALUE outputs with '-' replaced by '_'.",
+  "assertions": [
+    {
+      "id": "INS-RATE-1",
+      "statement": "Parcel insurance is 1% of the declared value, and never more than 50.00.",
+      "when": "STATUS == 'OK'",
+      "expect": "INSURANCE == min(round2(IN_VALUE * 0.01), 50)"
+    },
+    {
+      "id": "INS-FRAG-1",
+      "statement": "Fragile parcels pay a 5.00 handling fee.",
+      "when": "STATUS == 'OK' and IN_FRAGILE == 'Y'",
+      "expect": "HANDLING == 5"
+    },
+    {
+      "id": "INS-FRAG-2",
+      "statement": "Parcels that are not fragile pay no handling fee.",
+      "when": "STATUS == 'OK' and IN_FRAGILE == 'N'",
+      "expect": "HANDLING == 0"
+    },
+    {
+      "id": "INS-TOTAL-1",
+      "statement": "The total charge is the insurance plus the handling fee.",
+      "when": "STATUS == 'OK'",
+      "expect": "TOTAL == INSURANCE + HANDLING"
+    }
+  ]
+}

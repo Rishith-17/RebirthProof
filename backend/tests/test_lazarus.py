@@ -245,9 +245,13 @@ def test_unreported_policy_and_mismatch_evidence_is_a_coverage_gap():
     gaps = lzc.matrix(pid, cob, cand, inv.iid)["gaps"]
     assert {g.get("assertion") for g in gaps if g.get("assertion")} == set(bad)
     cls = {x["assertion"]: x["classification"] for c in res["candidates"] for x in c["findings"]}
-    with db.tx() as c:  # a behavioural finding covers only migration-introduced violations, never inherited or unresolved ones
+    ptext = next(service.file_row(pid, f["id"])["text"] for f in service.get_project(pid)["files"] if f["path"].endswith(".json"))
+    outs = {k for a in bad for k in lzc._assertion_outputs(ptext, a)}
+    assert outs  # the outputs each assertion constrains are read from its expect expression
+    with db.tx() as c:  # a behavioural finding on those outputs covers only migration-introduced violations, never inherited or unresolved ones
         c.execute("INSERT INTO lz_findings (inv_id, payload, classification, court, actor, created_at) VALUES (?,?,?,?,?,?)",
-                  (inv.iid, json.dumps({"claim_type": "behavioral-mismatch", "candidate": cand, "policy_assertion": bad[0]}), "execution-confirmed", "{}", "chief", db.now()))
+                  (inv.iid, json.dumps({"claim_type": "behavioral-mismatch", "candidate": cand, "policy_assertion": bad[0],
+                                        "observed": {k: {"original": "1", "candidate": "2"} for k in outs}}), "execution-confirmed", "{}", "chief", db.now()))
     left = {g.get("assertion") for g in lzc.matrix(pid, cob, cand, inv.iid)["gaps"] if g.get("assertion")}
     assert left == {a for a in bad if cls[a] != "migration-defect"} and left
     with db.tx() as c:
@@ -267,7 +271,104 @@ def test_unreported_policy_and_mismatch_evidence_is_a_coverage_gap():
     assert any(g.get("run_id") for g in lzc.matrix(pid, cob, f"file:{faulty}", inv.iid)["gaps"])  # a suspected finding does not close it
     with db.tx() as c:
         c.execute("UPDATE lz_findings SET classification = 'execution-confirmed' WHERE inv_id = ?", (inv.iid,))
+    assert any(g.get("run_id") for g in lzc.matrix(pid, cob, f"file:{faulty}", inv.iid)["gaps"])  # it names no output that differed
+    key = r["diffs"][0]["key"]
+    with db.tx() as c:
+        c.execute("UPDATE lz_findings SET payload = ? WHERE inv_id = ?",
+                  (json.dumps({"claim_type": "behavioral-mismatch", "candidate": f"file:{faulty}", "observed": {key.replace("-", "_"): {}}}), inv.iid))
     assert not any(g.get("run_id") for g in lzc.matrix(pid, cob, f"file:{faulty}", inv.iid)["gaps"])
+    # malformed inputs are never reported automatically: a value the PICTURE cannot hold
+    lay = service.layout(pid, cob)["layout"]
+    good = {"IN-CUST-TYPE": "S", "IN-QTY": "100", "IN-UNIT-PRICE": "100.00", "IN-TAX-FLAG": "N", "IN-FREIGHT-FLAG": "N"}
+    assert lzc.well_formed(lay, good)
+    assert not lzc.well_formed(lay, {**good, "IN-UNIT-PRICE": "100.001"}) and not lzc.well_formed(lay, {**good, "IN-QTY": "-1"})
+    assert not lzc.well_formed(lay, {**good, "IN-QTY": "x"}) and not lzc.well_formed(lay, None)
+
+
+def test_budgets_are_configurable_but_clamped():
+    saved = json.loads(json.dumps(lazarus.BUDGETS))
+    try:
+        lazarus._configure_budgets('{"quick": {"tokens": 3000000, "seconds": 999999}}')
+        assert lazarus.BUDGETS["quick"]["tokens"] == 3_000_000 and lazarus.BUDGETS["quick"]["seconds"] == lazarus.CEILINGS["seconds"]
+        for bad in ('{"turbo": {"tokens": 1}}', '{"quick": {"shell": 1}}', '{"quick": {"tokens": -5}}', '{"quick": {"tokens": "lots"}}'):
+            with pytest.raises(ValueError):
+                lazarus._configure_budgets(bad)
+    finally:
+        lazarus.BUDGETS.clear()
+        lazarus.BUDGETS.update(saved)
+
+
+def test_reporting_phase_is_bounded_and_closes_experiments():
+    pid, cob, faulty = demo()
+    inv = _inv(pid, tool_calls=2, model_calls=2, tokens=10)
+    t = _tools(inv)
+    t["project_overview"]()
+    inv.budget.add_usage({"inputTokens": 50})
+    assert inv.budget.spend("model_calls") is not None  # every limit is spent
+    inv.budget.enter_reporting()
+    assert inv.budget.spend("model_calls") is None  # a bounded allowance on top of what was used
+    out = json.loads(t["run_both"](file_id=cob, candidate=f"file:{faulty}", inputs={}))
+    assert "reporting phase" in out["error"]  # experiments are closed
+    note = {"title": "n", "category": "observation", "claim_type": "recommendation", "cobol_file_id": cob}
+    assert json.loads(t["report_finding"](finding=note))["ok"]
+    for _ in range(lazarus.REPORT_ALLOWANCE["tool_calls"] + 5):
+        last = json.loads(t["report_finding"](finding=note))
+    assert not last["ok"] and "BUDGET" in last["error"]  # the allowance itself is bounded
+    inv.budget.used["model_calls"] = inv.budget.reporting["model_calls"]
+    assert inv.budget.spend("model_calls") is not None
+
+
+@needs_docker
+def test_completion_check_files_unreported_verified_results():
+    """Verified tool results must not be lost: whatever the agent leaves unreported is filed and court-validated."""
+    from app import lazarus_coverage as lzc, policy
+    pid, cob, faulty = demo()
+    service.analyze(pid)
+    inv = _inv(pid)
+    r = service.run_single(pid, cob, f"file:{faulty}", {"IN-CUST-TYPE": "S", "IN-QTY": "100", "IN-UNIT-PRICE": "100.00", "IN-TAX-FLAG": "N", "IN-FREIGHT-FLAG": "N"}, None)
+    assert [u["run_id"] for u in lzc.unreported(pid, inv.iid)["items"] if u["kind"] == "mismatch"] == [r["run_id"]]
+    out = inv.complete("summary")  # no chief agent: deterministic backstop only
+    rows = [f for f in lazarus.get(pid, inv.iid)["findings"] if f["actor"] == "completion-check"]
+    assert [f["classification"] for f in rows] == ["execution-confirmed"] and rows[0]["court"]["reproduction_run"]
+    assert f"F{rows[0]['id']} [execution-confirmed]" in out  # the final report lists every counted finding deterministically
+    assert not lzc.unreported(pid, inv.iid)["items"]
+    inv.complete("again")
+    assert len([f for f in lazarus.get(pid, inv.iid)["findings"] if f["actor"] == "completion-check"]) == 1  # not duplicated
+
+    pid = service.create_demo("payroll")["project_id"]
+    service.analyze(pid)
+    files = {f["path"]: f["id"] for f in service.get_project(pid)["files"]}
+    cob, cand = files["PAYROLL.cbl"], f"file:{files['incomplete_migration_paycalc.py']}"
+    inv = _inv(pid)
+    res = policy.run(pid, cob, [cand])
+    want = {x["assertion"] for x in res["candidates"][0]["findings"] if x["classification"] != "compliant" and x["candidate_violations"]}
+    inv.complete("summary")
+    got = [f for f in lazarus.get(pid, inv.iid)["findings"] if f["actor"] == "completion-check" and f["payload"]["claim_type"] == "policy-violation"]
+    assert {f["payload"]["policy_assertion"] for f in got} == want
+    for f in got:
+        assert f["classification"] == "execution-confirmed" and f["court"]["attribution"]
+        assert f["payload"]["observed"] and f["payload"]["evidence_run_ids"]  # backed by a recorded execution of a violating case
+        assert ("Inherited" in f["payload"]["title"]) == f["court"]["attribution"].startswith("inherited")
+
+
+@needs_docker
+def test_differences_only_on_non_ascii_input_are_robustness_observations():
+    """Regression from the Ergo evaluation: '1234567\u00b2' shifts GnuCOBOL's byte-oriented record by one column but not the
+    candidate's character-oriented one, so the programs did not read the same record. That is not a migration defect."""
+    pid = load_case("c3")
+    files = {f["path"]: f["id"] for f in service.get_project(pid)["files"]}
+    cob, cand = files["COMMSN.cbl"], f"file:{files['commission_migrated.py']}"
+    r = service.run_single(pid, cob, cand, {"IN-AMOUNT": "1234567\u00b2", "IN-REGION": "N", "IN-NEW-CUST": "N"}, None)
+    assert r["match"] is False
+    f = {"claim_type": "behavioral-mismatch", "cobol_file_id": cob, "candidate": cand, "evidence_run_ids": [r["run_id"]]}
+    v = lazarus.court(pid, f, reproduce=True)
+    assert v["classification"] == "observation" and v["contract"] == "robustness-non-ascii-input" and v["verified"]
+    ok = service.run_single(pid, cob, cand, {"IN-AMOUNT": "20000.00", "IN-REGION": "S", "IN-NEW-CUST": "N"}, None)
+    assert ok["match"] is False  # the missing region bonus, on an ASCII record
+    assert lazarus.court(pid, {**f, "evidence_run_ids": [r["run_id"], ok["run_id"]]}, reproduce=True)["classification"] == "execution-confirmed"
+    from app import lazarus_coverage as lzc
+    lay = service.layout(pid, cob)["layout"]
+    assert not lzc.well_formed(lay, {"IN-AMOUNT": "100.00", "IN-REGION": "\u00e9", "IN-NEW-CUST": "N"})
 
 
 def test_test_weakness_requires_a_surviving_mutant():
@@ -297,5 +398,6 @@ def test_unsupported_programs_are_reported_by_the_completion_check(monkeypatch):
 def test_prompts_and_tools_carry_no_benchmark_knowledge():
     import inspect
     text = lazarus.SUPERVISOR + json.dumps({k: v[0] for k, v in lazarus.SPECIALISTS.items()}) + inspect.getsource(lazarus)
-    for leak in ("ground_truth", "heldout_truth", "SHIPCHG", "ACCRUAL", "COMMSN", "LATEFEE", "LEDGRPT", "LOYALTY", "TAXBAND", "REFUND", "PROMODSC"):
+    for leak in ("ground_truth", "heldout_truth", "heldout2", "SHIPCHG", "ACCRUAL", "COMMSN", "LATEFEE", "LEDGRPT", "LOYALTY", "TAXBAND", "REFUND",
+                 "PROMODSC", "PAYTERM", "SVCFEE", "SHIPINS", "OVERDRFT", "LOANELG", "BINSUM"):
         assert leak not in text

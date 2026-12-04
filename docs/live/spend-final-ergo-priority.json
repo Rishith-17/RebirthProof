@@ -1,0 +1,78 @@
+{
+ "cap_usd": null,
+ "total_usd": 0.7723,
+ "items": [
+  {
+   "what": "B c3 t1",
+   "model": "global.amazon.ergo-1.0",
+   "usd": 0.0452,
+   "inputTokens": 222,
+   "outputTokens": 14175,
+   "cacheReadInputTokens": 0,
+   "cacheWriteInputTokens": 1933
+  },
+  {
+   "what": "C c3 t1 #1",
+   "model": "global.amazon.ergo-1.0",
+   "usd": 0.1173,
+   "inputTokens": 76,
+   "outputTokens": 19327,
+   "cacheReadInputTokens": 360387,
+   "cacheWriteInputTokens": 38746
+  },
+  {
+   "what": "B h2 t1",
+   "model": "global.amazon.ergo-1.0",
+   "usd": 0.0458,
+   "inputTokens": 213,
+   "outputTokens": 14568,
+   "cacheReadInputTokens": 0,
+   "cacheWriteInputTokens": 1473
+  },
+  {
+   "what": "C h2 t1 #2",
+   "model": "global.amazon.ergo-1.0",
+   "usd": 0.0951,
+   "inputTokens": 52,
+   "outputTokens": 16067,
+   "cacheReadInputTokens": 217255,
+   "cacheWriteInputTokens": 32252
+  },
+  {
+   "what": "B h3 t1",
+   "model": "global.amazon.ergo-1.0",
+   "usd": 0.0436,
+   "inputTokens": 224,
+   "outputTokens": 13751,
+   "cacheReadInputTokens": 0,
+   "cacheWriteInputTokens": 1660
+  },
+  {
+   "what": "C h3 t1 #3",
+   "model": "global.amazon.ergo-1.0",
+   "usd": 0.0929,
+   "inputTokens": 84,
+   "outputTokens": 15424,
+   "cacheReadInputTokens": 343071,
+   "cacheWriteInputTokens": 28978
+  },
+  {
+   "what": "C c4 t1 #4",
+   "model": "global.amazon.ergo-1.0",
+   "usd": 0.2089,
+   "inputTokens": 92,
+   "outputTokens": 41233,
+   "cacheReadInputTokens": 308755,
+   "cacheWriteInputTokens": 60653
+  },
+  {
+   "what": "C c5 t1 #5",
+   "model": "global.amazon.ergo-1.0",
+   "usd": 0.1235,
+   "inputTokens": 1647,
+   "outputTokens": 29584,
+   "cacheReadInputTokens": 100042,
+   "cacheWriteInputTokens": 24113
+  }
+ ]
+}

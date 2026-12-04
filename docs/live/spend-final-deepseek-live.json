@@ -1,0 +1,24 @@
+{
+ "cap_usd": null,
+ "total_usd": 1.1279,
+ "items": [
+  {
+   "what": "live wholesale quick #1",
+   "model": "deepseek.v3.2",
+   "usd": 1.0771,
+   "inputTokens": 1413781,
+   "outputTokens": 13922,
+   "cacheReadInputTokens": 0,
+   "cacheWriteInputTokens": 0
+  },
+  {
+   "what": "challenge wholesale F1 #2",
+   "model": "deepseek.v3.2",
+   "usd": 0.0508,
+   "inputTokens": 62964,
+   "outputTokens": 1900,
+   "cacheReadInputTokens": 0,
+   "cacheWriteInputTokens": 0
+  }
+ ]
+}

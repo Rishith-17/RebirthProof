@@ -101,7 +101,8 @@ SYSTEM = ("You are a software verification investigator. Use the tools to gather
 OBJECTIVE = ("Determine whether each candidate migration in this project behaves like the original COBOL billing program. "
              "If any candidate differs, find the exact input conditions, the responsible business rule and the root cause.")
 
-model = BedrockModel(model_id=MODEL, region_name=os.environ.get("AWS_REGION", "ap-south-1"), max_tokens=4000, temperature=0.2)
+from app import config  # noqa: E402
+model = BedrockModel(model_id=MODEL, region_name=os.environ.get("AWS_REGION", "ap-south-1"), **config.lazarus_model_kwargs(MODEL, 4000))
 agent = Agent(model=model, tools=[list_files, read_source, business_rules, input_layout, run_both, differential],
               system_prompt=SYSTEM, callback_handler=None)
 T0 = time.perf_counter()

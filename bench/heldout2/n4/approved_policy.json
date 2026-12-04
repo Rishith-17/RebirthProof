@@ -1,0 +1,26 @@
+{
+  "policy_id": "BANK-OD-2026-05",
+  "title": "Approved overdraft fee schedule (synthetic, written independently of the legacy code)",
+  "approved_by": "Retail banking product owner (synthetic)",
+  "notes": "Names refer to input fields and KEY=VALUE outputs with '-' replaced by '_'.",
+  "assertions": [
+    {
+      "id": "OD-RETAIL-1",
+      "statement": "A retail account that is overdrawn pays an overdraft fee of 25.00.",
+      "when": "STATUS == 'OK' and IN_TYPE == 'R' and OVERDRAWN == 'Y'",
+      "expect": "FEE == 25"
+    },
+    {
+      "id": "OD-BUS-1",
+      "statement": "A business account that is overdrawn pays an overdraft fee of 50.00.",
+      "when": "STATUS == 'OK' and IN_TYPE == 'B' and OVERDRAWN == 'Y'",
+      "expect": "FEE == 50"
+    },
+    {
+      "id": "OD-NONE-1",
+      "statement": "No fee is charged when the balance covers the debit.",
+      "when": "STATUS == 'OK' and OVERDRAWN == 'N'",
+      "expect": "FEE == 0"
+    }
+  ]
+}

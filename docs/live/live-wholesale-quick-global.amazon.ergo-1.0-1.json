@@ -1,0 +1,264 @@
+{
+ "investigation_id": 1,
+ "status": "completed",
+ "model": "global.amazon.ergo-1.0",
+ "usage": {
+  "model_calls": 17,
+  "tool_calls": 33,
+  "tokens": 254906,
+  "seconds": 0,
+  "expensive": 4,
+  "repairs": 2,
+  "specialists": 0,
+  "input_tokens": 64,
+  "output_tokens": 12677,
+  "cacheReadInputTokens": 210112,
+  "cacheWriteInputTokens": 32053,
+  "elapsed_s": 1109.5,
+  "inputTokens": 64,
+  "outputTokens": 12677,
+  "exhausted": null,
+  "main_phase_stop": null,
+  "reporting_phase": false
+ },
+ "cost_usd": 0.0845,
+ "tool_sequence": [
+  "project_overview",
+  "risk_overview",
+  "read_source",
+  "read_source",
+  "input_layout",
+  "read_source",
+  "read_source",
+  "propose_hypothesis",
+  "propose_hypothesis",
+  "run_both",
+  "run_both",
+  "update_hypothesis",
+  "differential",
+  "differential",
+  "coverage_gaps",
+  "targeted_experiments",
+  "targeted_experiments",
+  "report_finding",
+  "report_finding",
+  "update_hypothesis",
+  "propose_repair",
+  "propose_repair",
+  "release_readiness",
+  "release_readiness",
+  "policy_check",
+  "coverage_gaps",
+  "security_scan",
+  "release_readiness",
+  "release_readiness"
+ ],
+ "delegations": [],
+ "hypotheses": [
+  {
+   "id": 1,
+   "status": "confirmed",
+   "statement": "Both migration candidates under-apply the quantity discount at exactly qty=100 (COBOL grants 10% at >=100; candidates require >100), causing systematic overcharges on orders of exactly 100 units."
+  },
+  {
+   "id": 2,
+   "status": "confirmed",
+   "statement": "Beyond the qty=100 tier boundary, both candidates are behaviourally equivalent to the COBOL across validation, rounding, freight and tax logic."
+  }
+ ],
+ "findings": [
+  {
+   "id": 1,
+   "classification": "execution-confirmed",
+   "title": "Python migration drops the 10% discount tier at exactly qty=100, overcharging customers",
+   "claim": "behavioral-mismatch",
+   "severity": "high",
+   "rule": "BR-012",
+   "cobol_line": 90,
+   "candidate": "file:1",
+   "candidate_line": 46,
+   "observed_keys": [
+    "DISCOUNT",
+    "DISCOUNT-RATE",
+    "NET",
+    "TAX",
+    "TOTAL"
+   ],
+   "differences": {
+    "DISCOUNT-RATE": {
+     "original": "0.10",
+     "candidate": "0.00",
+     "difference": "-0.10"
+    },
+    "DISCOUNT": {
+     "original": "1000.00",
+     "candidate": "0.00",
+     "difference": "-1000.00"
+    },
+    "NET": {
+     "original": "9000.00",
+     "candidate": "10000.00",
+     "difference": "1000.00"
+    },
+    "TAX": {
+     "original": "742.50",
+     "candidate": "825.00",
+     "difference": "82.50"
+    },
+    "TOTAL": {
+     "original": "9742.50",
+     "candidate": "10825.00",
+     "difference": "1082.50"
+    }
+   },
+   "policy_classification": null,
+   "attribution": null,
+   "actor": "chief",
+   "challenged": false
+  },
+  {
+   "id": 2,
+   "classification": "execution-confirmed",
+   "title": "Java migration drops the 10% discount tier at exactly qty=100, overcharging customers",
+   "claim": "behavioral-mismatch",
+   "severity": "high",
+   "rule": "BR-012",
+   "cobol_line": 90,
+   "candidate": "file:2",
+   "candidate_line": 45,
+   "observed_keys": [
+    "DISCOUNT",
+    "DISCOUNT-RATE",
+    "NET",
+    "TAX",
+    "TOTAL"
+   ],
+   "differences": {
+    "DISCOUNT-RATE": {
+     "original": "0.10",
+     "candidate": "0.00",
+     "difference": "-0.10"
+    },
+    "DISCOUNT": {
+     "original": "1000.00",
+     "candidate": "0.00",
+     "difference": "-1000.00"
+    },
+    "NET": {
+     "original": "9000.00",
+     "candidate": "10000.00",
+     "difference": "1000.00"
+    },
+    "TAX": {
+     "original": "742.50",
+     "candidate": "825.00",
+     "difference": "82.50"
+    },
+    "TOTAL": {
+     "original": "9742.50",
+     "candidate": "10825.00",
+     "difference": "1082.50"
+    }
+   },
+   "policy_classification": null,
+   "attribution": null,
+   "actor": "chief",
+   "challenged": false
+  }
+ ],
+ "repairs": [
+  {
+   "id": 2,
+   "base_candidate": "file:2",
+   "status": "proposed",
+   "method": "deterministic",
+   "patch": "--- a/file:FaultyMigrationWhlbill.java\n+++ b/repair-1\n@@ -42,7 +42,7 @@\n         BigDecimal rate;\n         if (qty >= 1000) rate = new BigDecimal(\"0.15\");\n         else if (qty >= 500) rate = new BigDecimal(\"0.12\");\n-        else if (qty > 100) rate = new BigDecimal(\"0.10\"); // SEEDED DEFECT: original COBOL uses >= 100\n+        else if (qty >= 100) rate = new BigDecimal(\"0.10\"); // SEEDED DEFECT: original COBOL uses >= 100\n         else rate = new BigDecimal(\"0.00\");\n         if (cust == 'P') rate = rate.add(new BigDecimal(\"0.02\"));\n         BigDecimal disc = gross.multiply(rate).setScale(2, R",
+   "failing_cases": {
+    "rerun": 49,
+    "now_matching": 49
+   },
+   "regression": {
+    "run_id": 12,
+    "cases": 1001,
+    "mismatches": 0,
+    "verdict": "EQUIVALENT-ON-TESTED-INPUTS"
+   },
+   "symbolic": {
+    "verification_id": 2,
+    "status": "UNSAT"
+   }
+  },
+  {
+   "id": 1,
+   "base_candidate": "file:1",
+   "status": "proposed",
+   "method": "deterministic",
+   "patch": "--- a/file:faulty_migration_whlbill.py\n+++ b/repair-1\n@@ -43,7 +43,7 @@\n         rate = Decimal(\"0.15\")\n     elif qty >= 500:\n         rate = Decimal(\"0.12\")\n-    elif qty > 100:  # SEEDED DEFECT: original COBOL uses >= 100\n+    elif qty >= 100:  # SEEDED DEFECT: original COBOL uses >= 100\n         rate = Decimal(\"0.10\")\n     else:\n         rate = Decimal(\"0\")\n",
+   "failing_cases": {
+    "rerun": 49,
+    "now_matching": 49
+   },
+   "regression": {
+    "run_id": 10,
+    "cases": 1001,
+    "mismatches": 0,
+    "verdict": "EQUIVALENT-ON-TESTED-INPUTS"
+   },
+   "symbolic": {
+    "verification_id": 1,
+    "status": "UNSAT"
+   }
+  }
+ ],
+ "question": null,
+ "summary": "Both proposed repairs pass every technical release gate; only human business approval remains. I have enough evidence to conclude.\n## Final Summary\n**Objective status:** Complete. One shared financial defect found in both migrations, repairs proposed and independently verified, release decision made.\n### Findings (both execution-confirmed by the Evidence Court)\n| # | Candidate | Severity | Defect |\n|---|-----------|----------|--------|\n| 1 | `faulty_migration_whlbill.py` (file:1) | High | `qty > 100` at line 46 instead of COBOL's `>= 100` (WHLBILL.cbl:90, BR-012) |\n| 2 | `FaultyMigrationWhlbill.java` (file:2) | High | `qty > 100` at line 45 \u2014 identical boundary defect |\n**Financial impact:** Every order for exactly 100 units silently loses the 10% discount tier, and the 8.25% tax is then computed on the inflated net, compounding the overcharge. Reproduced examples:\n- $100.00 order (qty 100 @ $1.00, tax Y, freight Y): COBOL **$122.43** vs migration **$133.25** \u2192 **$10.82 overcharge** (runs 1, 2, 5, 6)\n- $10,000.00 order: COBOL **$9,742.50** vs migration **$10,825.00** \u2192 **$1,082.50 overcharge**\n- Differential testing: 1001 cases per candidate, 48 mismatches each \u2014 **all** at qty=100 (runs 3, 4). No other divergence found in validation, 500/1000 tiers, preferred +2%, freight threshold, or half-up rounding across 40 targeted boundary/flag cases.\n### Repairs proposed (human approval required \u2014 not auto-accepted)\n- **repair:1** (Python) and **repair:2** (Java): single-token fix `> 100` \u2192 `>= 100`.\n- Independent re-verification: 49/49 previously failing cases now match; 1001-case regression shows **0 mismatches**; bounded Z3 equivalence **UNSAT** for both.\n### Release readiness\n- **As submitted: NOT READY.** Both file:1 and file:2 fail the differential, rule-coverage and unresolved-defect gates (48 mismatches; BR-012 disproven).\n- **After repair: technically ready.** repair:1 and repair:2 pass all technical gates (1001 cases matched, 26/26 rules covered, formal UNSAT, security scan 0 findings, no open discrepancies). The **only** remaining blocker is `business_approval`.\n### Open questions\n- **No approved business policy exists** in this project, so legacy-equivalence is established but **business correctness is unresolved**: whether the COBOL's own rules (10% at 100, 12% at 500, 15% at 1000, +2% preferred, $25 freight under $500, 8.25% tax) reflect current business intent cannot be verified here. A business owner must confirm the rules and approve the release before either repaired candidate ships.\n\nFindings recorded by the Evidence Court (deterministic list; the narrative above may summarise them):\n- F1 [execution-confirmed] Python migration drops the 10% discount tier at exactly qty=100, overcharging customers\n- F2 [execution-confirmed] Java migration drops the 10% discount tier at exactly qty=100, overcharging customers",
+ "project": "wholesale",
+ "objective": "Find the financial risks in this billing migration, propose repairs for confirmed defects and decide whether it is ready for release.",
+ "mode": "quick",
+ "challenge": {
+  "finding_id": 1,
+  "status": "completed",
+  "usage": {
+   "model_calls": 5,
+   "tool_calls": 9,
+   "tokens": 13616,
+   "seconds": 0,
+   "expensive": 0,
+   "repairs": 0,
+   "specialists": 0,
+   "input_tokens": 12,
+   "output_tokens": 3974,
+   "cacheReadInputTokens": 3930,
+   "cacheWriteInputTokens": 5700,
+   "elapsed_s": 73.0,
+   "inputTokens": 12,
+   "outputTokens": 3974,
+   "exhausted": null,
+   "main_phase_stop": null,
+   "reporting_phase": false
+  },
+  "cost_usd": 0.0192,
+  "tool_sequence": [
+   "read_source",
+   "read_source",
+   "input_layout",
+   "evidence",
+   "evidence",
+   "policy_check",
+   "run_both",
+   "run_both",
+   "run_both"
+  ],
+  "summary": "Challenge outcome: confirmed\n\nAll three experiments failed to disprove the finding; each instead isolated and confirmed the boundary defect.\n**What I tested and observed**\n- **Alternative cause / customer-type generalization (run:13):** qty=100, preferred customer, tax and freight disabled. Still mismatched: rate 0.12 vs 0.02, net/total 88.00 vs 98.00 \u2014 exactly 10% of gross. This rules out tax or freight logic as the root cause and shows the 10-point gap persists for preferred customers, not just standard ones.\n- **Below-boundary behavior (run:14):** qty=99 matched exactly (0.00 rate both). No divergence below 100.\n- **Above-boundary behavior (run:15):** qty=101 matched exactly (0.10 rate, identical totals). No divergence above 100.\n- **Prior evidence:** run:1 (fresh) is a $10,000 order at qty=100 with a TOTAL delta of exactly $1,082.50, matching the claimed business consequence; run:5 (fresh, 40-case probe) had 39 matches and its sole mismatch at this boundary with the exact observed figures in the finding.\n- **Numeric semantics:** IN-QTY is PIC 9(5) integer and Python uses `int(qty_s)`; stdin `S001000010000YY` confirms both sides evaluate the same value 100, so the only difference is `>=` vs `>`.\n- **Policy:** policy_check is unsupported \u2014 no approved pricing policy exists, so business correctness beyond legacy equivalence is unverifiable (a caveat, not a disproof).\n**What remains uncertain:** Nothing about the behavioral mismatch; only whether legacy pricing itself is \"cor",
+  "finding_after": "execution-confirmed",
+  "history": [
+   {
+    "challenge_investigation": 2,
+    "challenge_finding": 3,
+    "outcome": "confirmed",
+    "court": "execution-confirmed",
+    "at": 1796402665.3185441
+   }
+  ]
+ }
+}

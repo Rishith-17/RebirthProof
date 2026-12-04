@@ -33,12 +33,33 @@ CREATE TABLE IF NOT EXISTS lz_findings (
   id INTEGER PRIMARY KEY AUTOINCREMENT, inv_id INTEGER NOT NULL, payload TEXT NOT NULL, classification TEXT NOT NULL,
   court TEXT NOT NULL, challenge TEXT, actor TEXT NOT NULL, created_at REAL NOT NULL);
 """
-BUDGETS = {
-    "quick": {"model_calls": 50, "tool_calls": 60, "tokens": 450_000, "seconds": 1200, "expensive": 4, "repairs": 1, "specialists": 2},
-    "challenge": {"model_calls": 15, "tool_calls": 12, "tokens": 150_000, "seconds": 600, "expensive": 1, "repairs": 0, "specialists": 0},
-    "deep": {"model_calls": 90, "tool_calls": 140, "tokens": 2_000_000, "seconds": 2700, "expensive": 10, "repairs": 2, "specialists": 6},
+BUDGETS = {  # operational limits (loop and runaway protection), not cost targets; override with RP_LAZARUS_BUDGETS
+    "quick": {"model_calls": 110, "tool_calls": 130, "tokens": 1_600_000, "seconds": 2400, "expensive": 8, "repairs": 2, "specialists": 3},
+    "challenge": {"model_calls": 25, "tool_calls": 20, "tokens": 300_000, "seconds": 900, "expensive": 2, "repairs": 0, "specialists": 0},
+    "deep": {"model_calls": 180, "tool_calls": 260, "tokens": 4_000_000, "seconds": 4200, "expensive": 16, "repairs": 3, "specialists": 8},
 }
+CEILINGS = {"model_calls": 500, "tool_calls": 800, "tokens": 20_000_000, "seconds": 14_400, "expensive": 50, "repairs": 10, "specialists": 20}
+
+
+def _configure_budgets(raw: str) -> None:
+    """Merge RP_LAZARUS_BUDGETS into BUDGETS. Unknown modes or keys are rejected; values are clamped to CEILINGS so a
+    misconfiguration can never remove loop, time or runaway protection."""
+    if not raw:
+        return
+    for mode, vals in json.loads(raw).items():
+        if mode not in BUDGETS or not isinstance(vals, dict):
+            raise ValueError(f"RP_LAZARUS_BUDGETS: unknown mode {mode!r}")
+        for k, v in vals.items():
+            if k not in CEILINGS or not isinstance(v, int) or v < 0:
+                raise ValueError(f"RP_LAZARUS_BUDGETS: {mode}.{k} must be a non-negative integer limit")
+            BUDGETS[mode][k] = min(v, CEILINGS[k])
+
+
+_configure_budgets(config.LAZARUS_BUDGETS_JSON)
 RESERVE = 0.25  # share of model calls, tool calls, tokens and time held back for the completion check and blind-spot review
+# After every limit, a bounded reporting phase lets evidence already obtained reach the Evidence Court. Experiments stay closed.
+REPORT_ALLOWANCE = {"model_calls": 10, "tool_calls": 40, "tokens": 250_000, "seconds": 420}
+REPORT_TOOLS = {"report_finding", "evidence", "update_hypothesis", "read_source", "business_rules"}
 GRACE_FINDINGS = 3  # findings still accepted for court review after a budget is exhausted (bounded; the court may re-execute once each)
 EXPENSIVE = {"differential", "bug_hunt", "symbolic_check", "mutation_test", "adaptive_tests", "propose_repair"}
 CLASSES = ("suspected", "source-supported", "execution-confirmed", "formally-established", "rejected", "inconclusive", "unsupported", "stale",
@@ -72,7 +93,9 @@ def cost_usd(usage: dict, model: str | None = None) -> float | None:
     p = config.LAZARUS_PRICES.get(model or config.LAZARUS_MODEL_ID)
     if not p:
         return None
-    return round(usage.get("inputTokens", 0) / 1000 * p["input"] + usage.get("outputTokens", 0) / 1000 * p["output"], 4)
+    return round(usage.get("inputTokens", 0) / 1000 * p["input"] + usage.get("outputTokens", 0) / 1000 * p["output"]
+                 + usage.get("cacheReadInputTokens", 0) / 1000 * p.get("cache_read", p["input"])
+                 + usage.get("cacheWriteInputTokens", 0) / 1000 * p.get("cache_write", p["input"]), 4)
 
 
 # ---- persistence ----------------------------------------------------------------------------------
@@ -338,6 +361,14 @@ def court(pid: str, f: dict, reproduce: bool = True) -> dict:
         return {"classification": "suspected", "checks": checks}
 
     if mismatching:
+        cited_cases = [c for r in runs if r["id"] in mismatching for c in _mismatch_cases(r["result"])]
+        if cited_cases and all(not c["stdin"].isascii() for c in cited_cases):
+            # GnuCOBOL reads fixed-width records as bytes, the candidates as characters: a multibyte character shifts every later
+            # column for one side only, so the two programs did not process the same record. Not a migration-defect comparison.
+            ck("cited differences occur on ASCII fixed-width records", False, "every mismatching cited input contains non-ASCII characters")
+            return {"classification": "observation", "checks": checks, "contract": "robustness-non-ascii-input", "verified": True,
+                    "differences": deltas, "mismatching_runs": mismatching,
+                    "reason": "difference only on non-ASCII input: byte- and character-oriented readers see different records"}
         if stale and len(stale) == len(mismatching):
             ck("cited mismatch evidence is fresh", False, f"stale runs {stale}")
             return {"classification": "stale", "checks": checks, "differences": deltas}
@@ -345,7 +376,7 @@ def court(pid: str, f: dict, reproduce: bool = True) -> dict:
         out = {"classification": "execution-confirmed", "checks": checks, "differences": deltas, "mismatching_runs": mismatching}
         if reproduce and cand:
             fresh = [r for r in runs if r["id"] in mismatching and r["id"] not in stale]
-            cases = [c for r in fresh for c in _mismatch_cases(r["result"])][:1]
+            cases = sorted((c for r in fresh for c in _mismatch_cases(r["result"])), key=lambda c: not c["stdin"].isascii())[:1]
             if not ck("a mismatching input is recorded for reproduction", bool(cases)):
                 return {**out, "classification": "inconclusive"}
             again = service.run_single(pid, cob["id"], cand, None, cases[0]["stdin"])
@@ -372,14 +403,24 @@ class Budget:
         self.used["input_tokens"] = self.used["output_tokens"] = 0
         self.t0, self.lock, self.exhausted = time.monotonic(), threading.Lock(), None
         self.scale, self.soft = 1.0 - RESERVE, None  # main phase may use only (1 - RESERVE); the completion phase unlocks the rest
+        self.reporting = None  # set by enter_reporting: {kind: limit} for the bounded reporting phase
 
     def lim(self, kind: str):
+        if self.reporting and kind in self.reporting:
+            return self.reporting[kind]
         v = self.limits.get(kind, 10 ** 9)
         return v * self.scale if kind in ("model_calls", "tool_calls", "tokens", "seconds") else v
 
+    def enter_reporting(self):
+        """Bounded allowance on top of whatever was used, so obtained evidence can still be reported and validated."""
+        with self.lock:
+            self.scale = 1.0
+            now = {"seconds": time.monotonic() - self.t0, **self.used}
+            self.reporting = {k: max(self.limits.get(k, 0), now.get(k, 0)) + a for k, a in REPORT_ALLOWANCE.items()}
+
     def spend(self, kind: str, n: int = 1) -> str | None:
         with self.lock:
-            if self.exhausted:
+            if self.exhausted and not self.reporting:
                 return self.exhausted
             why = None
             if time.monotonic() - self.t0 > self.lim("seconds"):
@@ -408,14 +449,18 @@ class Budget:
             self.scale = 1.0
 
     def add_usage(self, u: dict):
+        """Token budgets count every token the model processes, including cached input (reported separately by Bedrock)."""
         with self.lock:
             self.used["input_tokens"] += u.get("inputTokens", 0)
             self.used["output_tokens"] += u.get("outputTokens", 0)
-            self.used["tokens"] = self.used["input_tokens"] + self.used["output_tokens"]
+            for k in config.CACHE_USAGE_KEYS:
+                self.used[k] = self.used.get(k, 0) + u.get(k, 0)
+            self.used["tokens"] = self.used["input_tokens"] + self.used["output_tokens"] + sum(self.used.get(k, 0) for k in config.CACHE_USAGE_KEYS)
 
     def snapshot(self) -> dict:
         return {**self.used, "elapsed_s": round(time.monotonic() - self.t0, 1), "inputTokens": self.used["input_tokens"],
-                "outputTokens": self.used["output_tokens"], "exhausted": self.exhausted, "main_phase_stop": self.soft}
+                "outputTokens": self.used["output_tokens"], "exhausted": self.exhausted, "main_phase_stop": self.soft,
+                "reporting_phase": bool(self.reporting)}
 
 
 class Stop(RuntimeError):
@@ -497,6 +542,10 @@ class Investigation:
 
     def call(self, actor: str, name: str, args: dict, fn):
         self.check()
+        if self.budget.reporting and name not in REPORT_TOOLS:
+            _event(self.iid, actor, "budget", f"{name} refused: reporting phase", {"tool": name})
+            return self.env(False, error=f"BUDGET: reporting phase; experiments are closed. Only {sorted(REPORT_TOOLS)} are available. "
+                                         "Report the listed results with report_finding, or explain why one is not a defect.")
         why = self.budget.spend("tool_calls")
         if not why and name in EXPENSIVE:
             why = self.budget.spend("expensive")
@@ -854,7 +903,7 @@ class Investigation:
                 try:
                     u = event.agent.event_loop_metrics.accumulated_usage
                     prev = getattr(event.agent, "_lz_seen", {"inputTokens": 0, "outputTokens": 0})
-                    me.budget.add_usage({k: u.get(k, 0) - prev.get(k, 0) for k in ("inputTokens", "outputTokens")})
+                    me.budget.add_usage({k: u.get(k, 0) - prev.get(k, 0) for k in ("inputTokens", "outputTokens", *config.CACHE_USAGE_KEYS)})
                     event.agent._lz_seen = dict(u)
                     msg = event.stop_response.message if getattr(event, "stop_response", None) else None
                     text = _clean(" ".join(c.get("text", "") for c in (msg or {}).get("content", []) if "text" in c))
@@ -868,7 +917,7 @@ class Investigation:
     def model(self, max_tokens: int = 4096):
         from botocore.config import Config
         from strands.models import BedrockModel
-        return BedrockModel(model_id=config.LAZARUS_MODEL_ID, region_name=config.LAZARUS_REGION, max_tokens=max_tokens, temperature=0.2,
+        return BedrockModel(model_id=config.LAZARUS_MODEL_ID, region_name=config.LAZARUS_REGION, **config.lazarus_model_kwargs(config.LAZARUS_MODEL_ID, max_tokens),
                             boto_client_config=Config(read_timeout=300, retries={"max_attempts": 2}))
 
     def run_agent(self, specialist: str, task: str) -> str:
@@ -1124,11 +1173,105 @@ def _complete(self: Investigation, summary: str) -> str | None:
                                         "then give your final summary. If something stays untested, say so explicitly as incomplete coverage.")))
         except Stop as e:
             out = f"(stopped: {e})"
+    # Reporting phase: verified results that no validated finding covers must reach the court, whatever budget remains.
+    pend = lzc.unreported(self.pid, self.iid)
+    if (pend["items"] or pend["open_hypotheses"]) and getattr(self, "chief", None) is not None:
+        self.budget.enter_reporting()
+        _event(self.iid, "completion-check", "coverage", f"reporting phase: {len(pend['items'])} unreported result(s), "
+               f"{len(pend['open_hypotheses'])} open hypothesis(es)", {"unreported": pend["items"], "open_hypotheses": pend["open_hypotheses"]})
+        try:
+            out = _clean(str(self.chief(REPORTING_PROMPT.format(
+                items=lzc.describe(pend["items"]) or "- none",
+                hyps="\n".join(f"- H{h['id']}: {h['statement'][:160]}" for h in pend["open_hypotheses"]) or "- none")))) or out
+        except Stop as e:
+            out = out or f"(stopped: {e})"
+    left = lzc.unreported(self.pid, self.iid)["items"]
+    for u in left:  # deterministic backstop: still-unreported verified results are filed for court validation, never dropped
+        if u["kind"] == "policy" and not u["candidate_violations"]:
+            continue  # the migration complies; a legacy-only deviation is a business decision, left as an open gap
+        self._file_unreported(u)
     final = lzc.project_gaps(self.pid, self.iid)
     _event(self.iid, "completion-check", "coverage", f"final: {len(final['significant'])} significant gap(s) remain", {"gaps": final["pairs"], "unsupported": final["unsupported"]})
+    out = (out or summary) + "\n\n" + _findings_text(self.iid)
     if final["significant"]:
-        out = (out or summary) + "\n\nIncomplete coverage (deterministic check at completion):\n" + _gap_text(final)
+        out += "\n\nIncomplete coverage (deterministic check at completion):\n" + _gap_text(final)
     return out
+
+
+REPORTING_PROMPT = """Reporting phase (deterministic completion check, not model judgement). Experiments are closed; only report_finding, evidence,
+update_hypothesis, read_source and business_rules are available.
+
+These verified tool results are not yet covered by a validated finding:
+{items}
+
+For each result, either call report_finding now or state in one line why it is not a defect:
+- a behavioural difference: claim_type behavioral-mismatch, cite the run id listed, and copy the observed values exactly as listed;
+- a policy result: claim_type policy-violation, policy_assertion = the exact assertion id, cobol_file_id and candidate as listed, and
+  say whether the legacy program violates it too (inherited) or only the migration (introduced).
+Add the business rule, the COBOL and candidate lines and the root cause where the source shows them.
+
+Open hypotheses (resolve each with update_hypothesis: confirmed or refuted with evidence ids, otherwise inconclusive with a note):
+{hyps}
+
+Then give your final summary."""
+
+
+def _findings_text(iid: int) -> str:
+    rows = db.q("SELECT id, payload, classification, actor FROM lz_findings WHERE inv_id = ? ORDER BY id", (iid,))
+    counted = [r for r in rows if r["classification"] in ("execution-confirmed", "formally-established", "source-supported", "unsupported")]
+    lines = ["Findings recorded by the Evidence Court (deterministic list; the narrative above may summarise them):"]
+    for r in counted:
+        p = json.loads(r["payload"])
+        lines.append(f"- F{r['id']} [{r['classification']}] {str(p.get('title'))[:160]}" + (" (filed by the completion check)" if r["actor"] == "completion-check" else ""))
+    other = [r for r in rows if r not in counted]
+    if other:
+        lines.append(f"- plus {len(other)} not established: " + ", ".join(f"F{r['id']} {r['classification']}" for r in other))
+    return "\n".join(lines if len(lines) > 1 or other else lines + ["- none"])
+
+
+def _file_unreported(self: Investigation, u: dict):
+    """File one unreported verified result as a finding and let the court validate it (re-executing behavioural ones)."""
+    try:
+        if u["kind"] == "mismatch":
+            f = {"title": f"Behavioural difference on {', '.join(u['keys'])}: original and migration disagree on a recorded input",
+                 "category": "defect", "claim_type": "behavioral-mismatch", "severity": "high",
+                 "severity_reason": "the original program and the candidate produce different outputs for the same well-formed input",
+                 "cobol_file_id": u["file_id"], "candidate": u["candidate"], "evidence_run_ids": [u["run_id"]], "inputs": u["inputs"],
+                 "observed": {d["key"]: {"original": d["original"], "candidate": d["candidate"]} for d in u["diffs"]},
+                 "root_cause": "not analysed by the agent: filed by the completion check because a recorded difference was not reported",
+                 "uncertainty": "Root cause and business impact need review; the difference itself is re-executed by the court."}
+            verdict = court(self.pid, f, reproduce=True)
+        else:
+            _, prog = service._cobol(self.pid, u["file_id"])
+            gen = twin.generate_cases(prog, seed=20261130, random_cases=50)
+            case = next((c for c in gen["cases"] if c["id"] in u["example_cases"]), None) if gen.get("case_set_sha256") == u["case_set_sha256"] else None
+            ev = {}
+            if case:
+                r = service.run_single(self.pid, u["file_id"], u["candidate"], case["inputs"], None)
+                kv_o, kv_c = twin.parse_kv(r["original"]["stdout"]), twin.parse_kv(r["candidate"]["stdout"])
+                ev = {"evidence_run_ids": [r["run_id"]], "inputs": case["inputs"],
+                      "observed": {k: {"original": kv_o[k].strip(), "candidate": kv_c[k].strip()} for k in u["outputs"] if k in kv_o and k in kv_c}}
+            ov, cv = u["original_violations"], u["candidate_violations"]
+            kind = ("Inherited policy violation (the legacy program violates it too)" if ov and cv else
+                    "Migration-introduced policy violation" if cv else "Legacy-only policy deviation (the migration complies)")
+            f = {"title": f"{kind}: {u['assertion']} {str(u.get('statement') or '')[:120]}", "category": "defect", "claim_type": "policy-violation",
+                 "severity": "high", "severity_reason": "contradicts an approved business policy",
+                 "cobol_file_id": u["file_id"], "candidate": u["candidate"], "policy_assertion": u["assertion"], **ev,
+                 "root_cause": f"policy engine: {u['classification']} ({ov} original and {cv} candidate violations on the policy case set)",
+                 "uncertainty": "Filed by the completion check from the policy engine result; the business owner decides the remedy."}
+            verdict = court(self.pid, f)
+    except Exception as e:  # noqa: BLE001 - recorded, never silently dropped
+        f = {"title": f"Unreported {u['kind']} result could not be filed", "category": "observation", "claim_type": "recommendation",
+             "cobol_file_id": u["file_id"], "candidate": u["candidate"], "uncertainty": f"{type(e).__name__}: {str(e)[:200]}"}
+        verdict = court(self.pid, f)
+    with db.tx() as c:
+        fid_ = c.execute("INSERT INTO lz_findings (inv_id, payload, classification, court, actor, created_at) VALUES (?,?,?,?,?,?)",
+                         (self.iid, db.dumps(f), verdict["classification"], db.dumps(verdict), "completion-check", db.now())).lastrowid
+    _event(self.iid, "evidence-court", "court", f"F{fid_} {verdict['classification']}: {str(f.get('title'))[:160]} (completion check)",
+           {"finding_id": fid_, **verdict})
+
+
+Investigation._file_unreported = _file_unreported
 
 
 def _report_unsupported(self: Investigation, gaps: dict):
@@ -1225,7 +1368,7 @@ def dossier_md(pid: str, iid: int) -> str:
     return "\n".join(L)
 
 
-jobs.MODES["lazarus"] = {"budget_s": 3000, "label": "Lazarus investigation", "coverage": "model-driven investigation using the deterministic tools"}
+jobs.MODES["lazarus"] = {"budget_s": max(b["seconds"] for b in BUDGETS.values()) + REPORT_ALLOWANCE["seconds"] + 600, "label": "Lazarus investigation", "coverage": "model-driven investigation using the deterministic tools"}
 jobs.RUNNERS["lazarus"] = run_job
-jobs.MODES["lazarus-challenge"] = {"budget_s": 900, "label": "Evidence challenge", "coverage": "independent auditor + deterministic court re-validation"}
+jobs.MODES["lazarus-challenge"] = {"budget_s": BUDGETS["challenge"]["seconds"] + 300, "label": "Evidence challenge", "coverage": "independent auditor + deterministic court re-validation"}
 jobs.RUNNERS["lazarus-challenge"] = challenge_job

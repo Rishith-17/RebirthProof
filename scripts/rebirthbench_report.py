@@ -6,7 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 runs = sys.argv[1:] or ["run2", "run3"]
 extra = {"unsupported_reported": 0, "unsupported_cases": 0, "observations": 0, "rejected": 0, "tool_calls": 0, "model_calls": 0,
-         "input_tokens": 0, "output_tokens": 0, "statuses": []}
+         "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0, "filed_by_completion_check": 0,
+         "counted_claims": 0, "repairs_proposed": 0, "repairs_verified": 0, "statuses": []}
 tot = {k: {"defects": 0, "found": 0, "fp": 0, "claims": 0, "cases": 0} for k in ("A_deterministic", "B_llm_only", "C_lazarus")}
 cost = tokens = secs = n = 0
 for name in runs:
@@ -27,6 +28,12 @@ for name in runs:
         extra["model_calls"] += c["usage"].get("model_calls", 0)
         extra["input_tokens"] += c["usage"].get("inputTokens", 0)
         extra["output_tokens"] += c["usage"].get("outputTokens", 0)
+        extra["cache_read_tokens"] += c["usage"].get("cacheReadInputTokens", 0)
+        extra["cache_write_tokens"] += c["usage"].get("cacheWriteInputTokens", 0)
+        extra["filed_by_completion_check"] += c.get("filed_by_completion_check", 0)
+        extra["counted_claims"] += c.get("claims", 0)
+        extra["repairs_proposed"] += len(c.get("repairs") or [])
+        extra["repairs_verified"] += sum(1 for x in c.get("repairs") or [] if x["status"] == "proposed" and (x.get("regression") or {}).get("mismatches") == 0)
         extra["statuses"].append(f"{r['case']}:{c['status']}")
         cost += c["cost_usd"] or 0
         tokens += c["usage"].get("tokens", 0)
